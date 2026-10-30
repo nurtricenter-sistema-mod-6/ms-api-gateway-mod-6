@@ -25,7 +25,7 @@ flowchart TB
         LOG["logistica_api<br/>.NET 10 :5060"] --- LOGDB[("logistica_db<br/>Postgres 16 :5436")]
     end
     subgraph Luis
-        CAT["catering_api ×1..3<br/>FastAPI :8020-8022"] --- CATDB[("catering_db<br/>Postgres 15 :5433")]
+        CAT["catering_api<br/>FastAPI :8020"] --- CATDB[("catering_db<br/>Postgres 15 :5433")]
         PLA["plan_nutricional_api<br/>FastAPI :8010"] --- PLADB[("plan_nutricional_db<br/>Postgres 15 :5434")]
     end
     U -->|HTTP + JWT| GW
@@ -45,10 +45,10 @@ flowchart TB
 | `produccion_api` + `produccion_db` | `nurtricenter/ms-produccion-alimentos:2.0.0` + `mssql/server:2022` | 5234 → 8080, 1434 → 1433 | BC5, Producción de Alimentos |
 | `contratos_api` + `contratos_db` | `nurtricenter/ms-contratos-facturacion:2.0.0` + `postgres:16` | 5030 → 8080, 5435 → 5432 | BC3, Contratos y Facturación |
 | `logistica_api` + `logistica_db` | `nurtricenter/ms-logistica-entrega:2.0.0` + `postgres:16` | 5060 → 8080, 5436 → 5432 | BC6, Logística de Entrega. Volumen `logistica_evidencias` para fotos y firmas |
-| `catering_api` (1 a 3 réplicas) + `catering_db` + `catering_cache` + `catering_migrate` | `betonavarro/ms-catering:0.2.0` + `postgres:15` + `redis:7` | 8020-8022 → 8000, 5433 → 5432 | BC4, Gestión de Catering. `catering_migrate` corre las migraciones de Alembic una vez y termina |
+| `catering_api` + `catering_db` + `catering_cache` + `catering_migrate` | `betonavarro/ms-catering:0.2.0` + `postgres:15` + `redis:7` | 8020 → 8000, 5433 → 5432 | BC4, Gestión de Catering. `catering_migrate` corre las migraciones de Alembic una vez y termina |
 | `plan_nutricional_api` + `plan_nutricional_db` | `betonavarro/ms-plan-nutricional:2.0.0` + `postgres:15` | 8010 → 8000, 5434 → 5432 | BC2, Planificación Nutricional |
 
-En total son **17 contenedores** (19 con catering escalado a 3 réplicas). Los puertos directos de los servicios son solo para depurar: sin el JWT del Gateway responden 401.
+En total son **17 contenedores**. Los puertos directos de los servicios son solo para depurar: sin el JWT del Gateway responden 401.
 
 ## 2. Repositorios y responsables
 
@@ -140,7 +140,7 @@ src/<paquete>/presentation    FastAPI, routers, security.py (JWT del gateway + r
 |---|---|---|
 | Stack | FastAPI, SQLAlchemy async, Alembic | FastAPI, SQLAlchemy async, script SQL de inicio |
 | Base de datos | Postgres (`db_catering`) | Postgres |
-| Réplicas | Hasta 3 (`--scale catering_api=3`) | 1 |
+| Réplicas | 1 | 1 |
 | Réplica local | `planes_nutricionales_conocidos` (plan vigente por paciente) | `asesoramientos_habilitados` |
 | Cola | `ms-catering.eventos` | `ms-plan-nutricional.eventos` |
 | Tests | 261 | 310 |
@@ -165,5 +165,5 @@ Los valores por defecto (`JWT_SECRET`, credenciales de RabbitMQ) se pueden cambi
 | 5000 | **API Gateway**: la única URL que usa el cliente |
 | 8500 | Consul UI |
 | 15672 | RabbitMQ Management (guest/guest) |
-| 5144 · 5234 · 5030 · 5060 · 8020-8022 · 8010 | Servicios, acceso directo (exigen JWT) |
+| 5144 · 5234 · 5030 · 5060 · 8020 · 8010 | Servicios, acceso directo (exigen JWT) |
 | 1433 · 1434 · 5433 · 5434 · 5435 · 5436 | Bases de datos |

@@ -11,8 +11,7 @@ Guion para unos **20 minutos** de exposición y demo en vivo. Cada bloque dice q
 | 4. Demo: seguridad | 2 min | Elvis | Seguridad de endpoints |
 | 5. Demo: flujo de negocio por eventos | 5 min | Todos (cada uno su servicio) | Comunicación asíncrona por broker |
 | 6. Demo: Transactional Outbox | 3 min | Katering | Transactional Outbox |
-| 7. Demo: balanceo con réplicas | 1 min | Luis | Service Discovery + Gateway |
-| 8. Cierre y preguntas | 2 min + preguntas | Todos | — |
+| 7. Cierre y preguntas | 2 min + preguntas | Todos | — |
 
 ---
 
@@ -158,27 +157,12 @@ docker exec nurtricenter-contratos_db-1 psql -U postgres -d contratos_db -c "sel
 
 **Decir:** sin Outbox habría que elegir entre guardar y no avisar (si el broker falla) o avisar algo que no se guardó (si la base falla). Con Outbox, el dato y el evento se confirman juntos, y el relay reintenta hasta lograrlo. Del lado consumidor, el inbox evita aplicar dos veces el mismo mensaje, porque la entrega es «al menos una vez».
 
-## 7. Demo: balanceo con réplicas (1 min)
-
-```powershell
-docker compose -f docker-compose.sistema.yml up -d --no-recreate --scale catering_api=3
-```
-
-- En Consul, `ms-catering` pasa a tener **3 instancias**.
-- Hacer varias peticiones a `/catering/calendarios` por el Gateway y mostrar los logs de cada réplica: el Gateway reparte entre las tres sin cambiar ninguna configuración.
-
-```powershell
-foreach ($c in docker ps --filter name=catering_api --format "{{.Names}}") { "$c : " + (docker logs --since 1m $c 2>&1 | Select-String "GET /calendarios").Count }
-```
-
-**Decir:** el relay de Python usa `FOR UPDATE SKIP LOCKED`, así que con 3 réplicas cada evento se publica una sola vez.
-
-## 8. Cierre (2 min)
+## 7. Cierre (2 min)
 
 | Requisito | Dónde se vio |
 |---|---|
 | API Gateway | Bloques 4 y 5: todo entró por `localhost:5000` |
-| Service Discovery | Bloques 3 y 7: Consul y las réplicas |
+| Service Discovery | Bloque 3: Consul y los health checks |
 | Integración de los microservicios | Bloque 5: 6 servicios y 3 stacks en un mismo flujo |
 | Seguridad | Bloque 4: 401, 403 y JWT validado en dos niveles |
 | Transactional Outbox | Bloque 6: el broker caído no pierde eventos |

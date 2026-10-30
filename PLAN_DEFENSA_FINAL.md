@@ -84,7 +84,6 @@ En cada repo se trabaja en la rama `feature/integracion-modulo5`.
 - [x] Seguridad: 401 sin token (en el gateway y directo al servicio), 403 con rol sin permiso, 429 por rate limiting del login
 - [x] Flujo extremo a extremo por eventos (`pruebas/flujo-e2e.ps1`): 30/30 verificaciones
 - [x] Demo del Outbox: con RabbitMQ detenido el evento quedó pendiente; al levantarlo se publicó y ms-contratos creó la réplica
-- [x] Balanceo: `--scale catering_api=3`, 3 instancias en Consul y el gateway repartió 30 peticiones (9/13/8)
 - [x] Tests de los 6 repos: pacientes 55, producción 74, contratos 113, logística 156 (incluye Testcontainers), catering 259, plan-nutricional 310
 
 ## Incoherencias en los repos de Elvis (resueltas)

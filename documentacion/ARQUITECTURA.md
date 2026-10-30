@@ -36,7 +36,7 @@ flowchart LR
 | Producción de Alimentos | `katering/ms-produccion-alimentos` | .NET 8 | SQL Server 2022 | `produccion` | `ms-produccion.eventos` | 5234 |
 | Contratos y Facturación | `elvis/ms-contratos-facturacion-modulo2` | .NET 10 | PostgreSQL 16 | `ms-contratos` | `ms-contratos.eventos` | 5030 |
 | Logística de Entrega | `elvis/ms-logistica-entrega-modulo4` | .NET 10 | PostgreSQL 16 | `ms-logistica` | `ms-logistica.eventos` | 5060 |
-| Gestión de Catering | `luis/Repo-ms-catering` | Python / FastAPI | PostgreSQL 15 | `ms-catering` | `ms-catering.eventos` | 8020-8022 (3 réplicas) |
+| Gestión de Catering | `luis/Repo-ms-catering` | Python / FastAPI | PostgreSQL 15 | `ms-catering` | `ms-catering.eventos` | 8020 |
 | Planificación Nutricional | `luis/Repo-ms-plan-nutricional` | Python / FastAPI | PostgreSQL 15 | `ms-plan-nutricional` | `ms-plan-nutricional.eventos` | 8010 |
 
 Cada servicio tiene **su propia base de datos** (*database per service*). Los puertos directos sirven solo para depurar: sin un JWT válido responden 401.
@@ -143,7 +143,3 @@ powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1 # flujo completo 
 2. Registrar un paciente: responde 201 y el evento queda pendiente en `OutboxMessages`.
 3. Volver a levantarlo: `docker start rabbitmq`. En unos segundos el relay publica el evento y ms-contratos lo recibe.
 
-**Demo de balanceo.**
-
-1. Escalar catering: `docker compose -f docker-compose.sistema.yml up -d --scale catering_api=3`.
-2. Consul muestra 3 instancias de `ms-catering` y el Gateway reparte las peticiones entre ellas.
