@@ -90,12 +90,11 @@ En cada repo se trabaja en la rama `feature/integracion-modulo5`.
 
 Se registraron siguiendo su protocolo (`CLAUDE.md`) y se resolvieron a pedido del grupo; la fase del Módulo 5 quedó documentada en `docs/DESIGN.md` §21 de cada repo:
 
-- `ms-contratos-facturacion-modulo2/docs/INCOHERENCIAS.md`:
-  - INC-6 (opción B): `SISTEMA.md` §10/§11 describen la fase sin broker.
-  - INC-7 (opción A): contratos de §9 vs. lo que viaja por RabbitMQ.
-- `ms-logistica-entrega-modulo4/docs/INCOHERENCIAS.md`:
-  - INC-3 (opción B): la misma situación de §10/§11.
-  - INC-4 (opción C): coordenadas por defecto cuando BC4 no geolocaliza.
+- Registro único `../INCOHERENCIAS.md` (antes `docs/INCOHERENCIAS.md` de cada repo):
+  - CON-INC-6 (opción B): `SISTEMA.md` §10/§11 describen la fase sin broker.
+  - CON-INC-7 (opción A): contratos de §9 vs. lo que viaja por RabbitMQ.
+  - LOG-INC-3 (opción B): la misma situación de §10/§11.
+  - LOG-INC-4 (opción C): coordenadas por defecto cuando BC4 no geolocaliza.
 
 ## Entregables de documentación
 
