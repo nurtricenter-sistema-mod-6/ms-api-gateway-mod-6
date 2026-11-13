@@ -1,4 +1,3 @@
-using Consul;
 using MsApiGateway.Configuracion;
 using RouteConfig = Yarp.ReverseProxy.Configuration.RouteConfig;
 using ClusterConfig = Yarp.ReverseProxy.Configuration.ClusterConfig;
@@ -8,7 +7,7 @@ using InMemoryConfigProvider = Yarp.ReverseProxy.Configuration.InMemoryConfigPro
 namespace MsApiGateway.ServiceDiscovery;
 
 /// <summary>
-/// Consulta a Consul periódicamente (Service Discovery) para saber qué instancias de cada
+/// Consulta periódicamente el Service Discovery (Consul) para saber qué instancias de cada
 /// microservicio de la sección "Servicios" están saludables en este momento, y actualiza en
 /// caliente los destinos de cada cluster de YARP mediante InMemoryConfigProvider.Update().
 /// Si un servicio se cae, su health check en Consul empieza a fallar, deja de aparecer en la
@@ -17,7 +16,7 @@ namespace MsApiGateway.ServiceDiscovery;
 /// </summary>
 public sealed class ActualizadorDeDestinosBackgroundService : BackgroundService
 {
-    private readonly IConsulClient _consulClient;
+    private readonly IDescubrimientoDeServicios _descubrimiento;
     private readonly InMemoryConfigProvider _configProvider;
     private readonly IReadOnlyList<RouteConfig> _rutas;
     private readonly IReadOnlyList<ServicioDestino> _servicios;
@@ -25,14 +24,14 @@ public sealed class ActualizadorDeDestinosBackgroundService : BackgroundService
     private readonly ILogger<ActualizadorDeDestinosBackgroundService> _logger;
 
     public ActualizadorDeDestinosBackgroundService(
-        IConsulClient consulClient,
+        IDescubrimientoDeServicios descubrimiento,
         InMemoryConfigProvider configProvider,
         IReadOnlyList<RouteConfig> rutas,
         IReadOnlyList<ServicioDestino> servicios,
         IConfiguration configuration,
         ILogger<ActualizadorDeDestinosBackgroundService> logger)
     {
-        _consulClient = consulClient;
+        _descubrimiento = descubrimiento;
         _configProvider = configProvider;
         _rutas = rutas;
         _servicios = servicios;
@@ -71,17 +70,11 @@ public sealed class ActualizadorDeDestinosBackgroundService : BackgroundService
 
             try
             {
-                var respuesta = await _consulClient.Health.Service(servicio.Nombre, null, true, cancellationToken);
-
-                foreach (var entrada in respuesta.Response)
-                {
-                    destinos[entrada.Service.ID] = new DestinationConfig
-                    {
-                        Address = ConstruirDireccion(entrada.Service.Address, entrada.Service.Port),
-                    };
-                }
+                var saludables = await _descubrimiento.ObtenerDestinosSaludablesAsync(servicio.Nombre, cancellationToken);
+                foreach (var (id, direccion) in saludables)
+                    destinos[id] = new DestinationConfig { Address = direccion };
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 _logger.LogWarning(ex, "[ServiceDiscovery] No se pudo consultar Consul para el servicio '{Servicio}'.", servicio.Nombre);
             }
@@ -91,13 +84,5 @@ public sealed class ActualizadorDeDestinosBackgroundService : BackgroundService
         }
 
         _configProvider.Update(_rutas, nuevosClusters);
-    }
-
-    // Los servicios .NET y los de Python registran la dirección con o sin esquema
-    // ("http://10.0.0.5" o "10.0.0.5"); YARP necesita una URL completa.
-    private static string ConstruirDireccion(string direccion, int puerto)
-    {
-        var conEsquema = direccion.Contains("://") ? direccion : $"http://{direccion}";
-        return $"{conEsquema.TrimEnd('/')}:{puerto}";
     }
 }

@@ -16,16 +16,22 @@ public sealed class EmisorDeTokens
 
     public EmisorDeTokens(IOptions<JwtOptions> opciones) => _opciones = opciones.Value;
 
-    public (string Token, DateTime ExpiraEn) Emitir(UsuariosDemo.UsuarioDemo usuario)
+    /// <param name="pacienteId">
+    /// S4 (D1): paciente vinculado al usuario. Solo viaja como claim "paciente_id" cuando el rol
+    /// es paciente; sin vínculo no hay claim y los servicios responden 403 a sus recursos.
+    /// </param>
+    public (string Token, DateTime ExpiraEn) Emitir(UsuariosDemo.UsuarioDemo usuario, Guid? pacienteId = null)
     {
         var expiraEn = DateTime.UtcNow.AddMinutes(_opciones.ExpiracionMinutos);
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim(JwtRegisteredClaimNames.Sub, usuario.Usuario),
-            new Claim(JwtRegisteredClaimNames.Name, usuario.Usuario),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new Claim("rol", usuario.Rol),
+            new(JwtRegisteredClaimNames.Sub, usuario.Usuario),
+            new(JwtRegisteredClaimNames.Name, usuario.Usuario),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new("rol", usuario.Rol),
         };
+        if (usuario.Rol == Roles.Paciente && pacienteId is { } id && id != Guid.Empty)
+            claims.Add(new Claim("paciente_id", id.ToString()));
 
         var credenciales = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_opciones.Secret)),

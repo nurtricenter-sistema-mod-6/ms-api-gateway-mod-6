@@ -9,7 +9,14 @@
   <ItemGroup>
     <PackageReference Include="Consul" Version="1.7.*" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.*" />
+    <!-- S8 (H2, D10): /health abre y cierra una conexión; misma versión que los servicios de katering. -->
+    <PackageReference Include="RabbitMQ.Client" Version="6.8.1" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- S20: matriz de roles por ruta; se carga como configuración al arrancar. -->
+    <Content Update="matriz-roles.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

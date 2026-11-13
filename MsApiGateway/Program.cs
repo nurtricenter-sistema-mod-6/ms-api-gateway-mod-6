@@ -2,28 +2,36 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Consul;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Diagnostics;
+using Yarp.ReverseProxy.Transforms;
 using Microsoft.IdentityModel.Tokens;
 using MsApiGateway.Configuracion;
+using MsApiGateway.Enrutamiento;
+using MsApiGateway.Errores;
+using MsApiGateway.Salud;
 using MsApiGateway.Seguridad;
 using MsApiGateway.ServiceDiscovery;
 using RouteConfig = Yarp.ReverseProxy.Configuration.RouteConfig;
 using ClusterConfig = Yarp.ReverseProxy.Configuration.ClusterConfig;
 using DestinationConfig = Yarp.ReverseProxy.Configuration.DestinationConfig;
-using RouteMatch = Yarp.ReverseProxy.Configuration.RouteMatch;
 using InMemoryConfigProvider = Yarp.ReverseProxy.Configuration.InMemoryConfigProvider;
 using IProxyConfigProvider = Yarp.ReverseProxy.Configuration.IProxyConfigProvider;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var consulAddress = builder.Configuration.GetValue<string>("ServiceDiscovery:ConsulAddress") ?? "http://localhost:8500";
-builder.Services.AddSingleton<IConsulClient>(_ => new ConsulClient(c => c.Address = new Uri(consulAddress)));
+// S20 (D3): la matriz de roles por ruta se carga como configuración (sección MatrizRoles).
+builder.Configuration.AddJsonFile("matriz-roles.json", optional: false, reloadOnChange: false);
+
+// --- Service Discovery (Consul) ----------------------------------------------------------
+builder.Services.AddSingleton<IConsulClient>(sp => new ConsulClient(c => c.Address = new Uri(
+    sp.GetRequiredService<IConfiguration>().GetValue<string>("ServiceDiscovery:ConsulAddress") ?? "http://localhost:8500")));
+builder.Services.AddSingleton<IDescubrimientoDeServicios, DescubrimientoConsul>();
 
 // --- Seguridad: el Gateway emite y valida el JWT ---------------------------------------
-// POST /auth/login devuelve un token firmado (HS256) con el claim "rol". Todas las rutas
-// proxeadas exigen ese token (política "autenticado"); además, cada microservicio lo vuelve
-// a validar con el mismo secreto/issuer/audience, para que nadie pueda saltarse el Gateway
-// llamando directo al puerto de un servicio.
+// POST /auth/login devuelve un token firmado (HS256) con el claim "rol" (y "paciente_id" para el
+// usuario paciente vinculado, S4). Cada ruta proxeada exige los roles de su fila en
+// matriz-roles.json (S20); sin token responde 401 y con otro rol 403, sin llegar al servicio.
+// Cada microservicio vuelve a validar el token, el rol y la pertenencia (S2-S4).
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()
     ?? throw new InvalidOperationException("Falta la sección Jwt en appsettings.");
@@ -50,45 +58,46 @@ builder.Services
         };
     });
 
+var servicios = builder.Configuration.GetSection("Servicios").Get<List<ServicioDestino>>()
+    ?? throw new InvalidOperationException("Falta la sección Servicios en appsettings.");
+var matriz = builder.Configuration.GetSection("MatrizRoles").Get<List<FilaMatrizRoles>>()
+    ?? throw new InvalidOperationException("Falta la sección MatrizRoles (matriz-roles.json).");
+
+// Una política por conjunto de roles de la matriz ("roles:admin,nutricionista", ...).
 builder.Services.AddAuthorization(options =>
-    options.AddPolicy("autenticado", policy => policy.RequireAuthenticatedUser()));
+{
+    foreach (var roles in ConstructorDeRutas.ConjuntosDeRoles(matriz))
+        options.AddPolicy(ConstructorDeRutas.NombreDePolitica(roles), policy => policy.RequireRole(roles));
+});
 builder.Services.AddSingleton<EmisorDeTokens>();
+builder.Services.AddSingleton<IRepositorioDeUsuarios, RepositorioDeUsuariosEnMemoria>();
 
 // --- Rate limiting -----------------------------------------------------------------------
 // "login" frena ataques de fuerza bruta contra /auth/login; "general" protege a los
-// microservicios de ráfagas de un mismo cliente (se aplica por IP).
+// microservicios de ráfagas de un mismo cliente (se aplica por IP). Los límites salen de
+// LimitesDeTasa:{Login|General}:Permitidas (por minuto).
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonimo",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
-    options.AddPolicy("general", ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonimo",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
+    options.AddPolicy("login", ctx => LimitePorIp(ctx, "Login", 10));
+    options.AddPolicy(ConstructorDeRutas.PoliticaGeneral, ctx => LimitePorIp(ctx, "General", 300));
 });
 
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
-// --- Rutas y clusters de YARP --------------------------------------------------------
-// Las RUTAS salen de la sección "Servicios" de appsettings: cada microservicio se expone
-// bajo su prefijo (/pacientes/**, /catering/**, ...) y el prefijo se quita antes de
-// reenviar. Los DESTINOS de cada cluster NO están escritos aquí: se resuelven en tiempo
-// real contra Consul (Service Discovery) mediante ActualizadorDeDestinosBackgroundService,
-// que pregunta cada N segundos qué instancias están saludables y actualiza el proxy.
-var servicios = builder.Configuration.GetSection("Servicios").Get<List<ServicioDestino>>()
-    ?? throw new InvalidOperationException("Falta la sección Servicios en appsettings.");
+// --- Salud (S8 / H2): Consul y RabbitMQ ----------------------------------------------------
+builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
+builder.Services.AddHealthChecks()
+    .AddCheck<ConsulHealthCheck>("consul")
+    .AddCheck<RabbitMqHealthCheck>("rabbitmq");
 
-var rutas = servicios.Select(s => new RouteConfig
-{
-    RouteId = s.RouteId,
-    ClusterId = s.ClusterId,
-    AuthorizationPolicy = "autenticado",
-    RateLimiterPolicy = "general",
-    Match = new RouteMatch { Path = $"{s.Prefijo}/{{**catch-all}}" },
-    Transforms = new[] { new Dictionary<string, string> { ["PathRemovePrefix"] = s.Prefijo } },
-}).ToList();
+// --- Rutas y clusters de YARP --------------------------------------------------------
+// Las RUTAS salen de matriz-roles.json (una por fila) más una ruta comodín solo admin por
+// cada servicio de la sección "Servicios"; el prefijo se quita antes de reenviar. Los
+// DESTINOS de cada cluster se resuelven en tiempo real contra Consul mediante
+// ActualizadorDeDestinosBackgroundService.
+var rutas = ConstructorDeRutas.Construir(servicios, matriz);
 
 var clustersIniciales = servicios
     .Select(s => new ClusterConfig { ClusterId = s.ClusterId, Destinations = new Dictionary<string, DestinationConfig>() })
@@ -99,12 +108,32 @@ builder.Services.AddSingleton(proveedorDeConfiguracion);
 builder.Services.AddSingleton<IProxyConfigProvider>(proveedorDeConfiguracion);
 builder.Services.AddSingleton<IReadOnlyList<RouteConfig>>(rutas);
 builder.Services.AddSingleton<IReadOnlyList<ServicioDestino>>(servicios);
-builder.Services.AddReverseProxy();
+// S19: lo que responde un servicio (con o sin cuerpo) se reenvía tal cual; status code pages
+// solo completa los errores que produce el propio Gateway.
+builder.Services.AddReverseProxy().AddTransforms(contexto => contexto.AddResponseTransform(transformacion =>
+{
+    if (transformacion.ProxyResponse is not null
+        && transformacion.HttpContext.Features.Get<IStatusCodePagesFeature>() is { } paginas)
+        paginas.Enabled = false;
+    return ValueTask.CompletedTask;
+}));
 
 builder.Services.AddHostedService<ActualizadorDeDestinosBackgroundService>();
 builder.Services.AddHostedService<RegistroGatewayEnConsul>();
 
 var app = builder.Build();
+
+// S19: primero del pipeline, traduce excepciones a {codigo, mensaje}.
+app.UseMiddleware<ManejoDeExcepcionesMiddleware>();
+
+// S19: los errores que el Gateway responde sin cuerpo (401, 403, 404, 429, 502/503 de YARP)
+// salen con {codigo, mensaje}. Una respuesta que ya trae cuerpo (la de un servicio) no se toca.
+app.UseStatusCodePages(async contexto =>
+{
+    var response = contexto.HttpContext.Response;
+    var (codigo, mensaje) = RespuestasDeError.PorStatus(response.StatusCode);
+    await RespuestasDeError.EscribirAsync(response, response.StatusCode, codigo, mensaje);
+});
 
 app.UseCors();
 app.UseAuthentication();
@@ -116,28 +145,60 @@ app.UseRateLimiter();
 app.MapGet("/", (IReadOnlyList<ServicioDestino> destinos) => Results.Ok(new
 {
     servicio = "NurTricenter API Gateway",
-    descripcion = "Enruta por prefijo hacia cada microservicio; los destinos se resuelven dinámicamente vía Consul (Service Discovery). Todas las rutas exigen el JWT de POST /auth/login.",
+    descripcion = "Enruta por prefijo hacia cada microservicio; los destinos se resuelven dinámicamente vía Consul (Service Discovery). Cada ruta exige el JWT de POST /auth/login y los roles de matriz-roles.json.",
     consulUi = "http://localhost:8500/ui",
     rabbitMqUi = "http://localhost:15672",
     login = "POST /auth/login { \"usuario\": \"admin\", \"password\": \"admin123\" }",
     rutas = destinos.Select(d => $"{d.Prefijo}/{{**ruta}} -> {d.Nombre} (resuelto vía Consul)"),
 }));
 
-// Lo consulta Consul (Service Discovery) para saber si el Gateway sigue vivo.
-app.MapGet("/health", () => Results.Ok(new { estado = "Healthy" }));
-
-app.MapPost("/auth/login", (SolicitudLogin solicitud, EmisorDeTokens emisor) =>
+// Lo consulta Consul (Service Discovery): 503 si Consul o RabbitMQ no responden (S8 / H2).
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-    var usuario = UsuariosDemo.Validar(solicitud.Usuario, solicitud.Password);
-    if (usuario is null)
-        return Results.Unauthorized();
+    ResponseWriter = RespuestaSalud.EscribirAsync,
+});
 
-    var (token, expiraEn) = emisor.Emitir(usuario);
-    return Results.Ok(new { accessToken = token, tokenType = "Bearer", expiraEn, usuario = usuario.Usuario, rol = usuario.Rol });
+app.MapPost("/auth/login", (SolicitudLogin solicitud, EmisorDeTokens emisor, IRepositorioDeUsuarios usuarios) =>
+{
+    var usuario = usuarios.Validar(solicitud.Usuario, solicitud.Password);
+    if (usuario is null)
+        return RespuestasDeError.Resultado(StatusCodes.Status401Unauthorized, "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.");
+
+    var pacienteId = usuarios.PacienteVinculado(usuario.Usuario);
+    var (token, expiraEn) = emisor.Emitir(usuario, pacienteId);
+    return Results.Ok(new { accessToken = token, tokenType = "Bearer", expiraEn, usuario = usuario.Usuario, rol = usuario.Rol, pacienteId });
 }).RequireRateLimiting("login");
+
+// D1: el admin vincula el usuario paciente con su paciente de BC1 (en memoria). Desde el
+// siguiente login, su token lleva el claim paciente_id.
+app.MapPut("/auth/usuarios/{usuario}/paciente", (string usuario, SolicitudVinculoPaciente solicitud, IRepositorioDeUsuarios usuarios) =>
+{
+    if (!Guid.TryParse(solicitud.PacienteId, out var pacienteId) || pacienteId == Guid.Empty)
+        return RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "PACIENTE_ID_INVALIDO", "pacienteId debe ser un identificador de paciente válido.");
+
+    return usuarios.VincularPaciente(usuario, pacienteId) switch
+    {
+        ResultadoVinculo.UsuarioInexistente => RespuestasDeError.Resultado(StatusCodes.Status404NotFound, "USUARIO_NO_ENCONTRADO", $"No existe el usuario '{usuario}'."),
+        ResultadoVinculo.UsuarioNoEsPaciente => RespuestasDeError.Resultado(StatusCodes.Status409Conflict, "USUARIO_NO_ES_PACIENTE", $"El usuario '{usuario}' no tiene rol paciente."),
+        _ => Results.NoContent(),
+    };
+}).RequireAuthorization(ConstructorDeRutas.NombreDePolitica(new[] { Roles.Admin }));
 
 app.MapReverseProxy();
 
 app.Run();
 
+static RateLimitPartition<string> LimitePorIp(HttpContext contexto, string politica, int porDefecto)
+{
+    var permitidas = contexto.RequestServices.GetRequiredService<IConfiguration>()
+        .GetValue($"LimitesDeTasa:{politica}:Permitidas", porDefecto);
+    return RateLimitPartition.GetFixedWindowLimiter(
+        contexto.Connection.RemoteIpAddress?.ToString() ?? "anonimo",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = permitidas, Window = TimeSpan.FromMinutes(1) });
+}
+
 public sealed record SolicitudLogin(string Usuario, string Password);
+
+public sealed record SolicitudVinculoPaciente(string? PacienteId);
+
+public partial class Program { }

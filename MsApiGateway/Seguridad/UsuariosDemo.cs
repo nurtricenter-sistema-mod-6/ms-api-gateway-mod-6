@@ -16,9 +16,6 @@ public static class UsuariosDemo
         new UsuarioDemo("cocina", "cocina123", Roles.Cocina),
         new UsuarioDemo("repartidor", "repartidor123", Roles.Repartidor),
     };
-
-    public static UsuarioDemo? Validar(string usuario, string password) =>
-        Todos.FirstOrDefault(u => u.Usuario == usuario && u.Password == password);
 }
 
 public static class Roles
@@ -28,4 +25,9 @@ public static class Roles
     public const string Paciente = "paciente";
     public const string Cocina = "cocina";
     public const string Repartidor = "repartidor";
+
+    public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Admin, Nutricionista, Paciente, Cocina, Repartidor,
+    };
 }

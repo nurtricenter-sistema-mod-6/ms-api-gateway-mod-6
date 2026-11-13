@@ -92,6 +92,13 @@ Ok "Login de admin, nutricionista, paciente, cocina y repartidor"
 $r = Invocar POST "/contratos/api/servicios" $paciente @{ tipo = "EVALUACION"; nombre = "x"; precio = 1; moneda = "BOB" }
 if ($r.Status -eq 403) { Ok "Rol paciente creando catálogo -> 403" } else { Falla "Rol paciente creando catálogo devolvió $($r.Status)" }
 
+# S20: la matriz de roles del Gateway corta antes de llegar al servicio, con {codigo, mensaje} (S19).
+$r = Invocar GET "/contratos/api/contratos" $cocina $null
+$codigoError = $null
+if ($r.Body -is [string]) { try { $codigoError = ($r.Body | ConvertFrom-Json).codigo } catch { } }
+if ($r.Status -eq 403 -and $codigoError -eq "ACCESO_DENEGADO") { Ok "Rol cocina en /contratos/api/contratos -> 403 ACCESO_DENEGADO (matriz del Gateway)" }
+else { Falla "Rol cocina en /contratos/api/contratos devolvió $($r.Status) $($r.Body)" }
+
 $r = Invocar GET "/api/pacientes" $null $null "http://localhost:5144"
 if ($r.Status -eq 401) { Ok "Llamada directa a ms-pacientes sin token -> 401 (no se puede saltar el Gateway)" } else { Falla "Llamada directa sin token devolvió $($r.Status)" }
 
@@ -235,6 +242,24 @@ Esperar-Hasta "ms-contratos generó y facturó el control adicional" {
     $c = Invocar GET "/contratos/api/pacientes/$pacienteSinCatering/controles" $admin $null
     $c.Status -eq 200 -and @($c.Body).Count -ge 1
 } | Out-Null
+
+# ----------------------------------------------------------------------------------------
+Escribir-Paso "9. Pertenencia del paciente (claim paciente_id, S4)"
+$r = Invocar PUT "/auth/usuarios/paciente/paciente" $nutri @{ pacienteId = $pacienteId }
+if ($r.Status -eq 403) { Ok "Solo el admin vincula usuarios: nutricionista -> 403" } else { Falla "Vincular como nutricionista devolvió $($r.Status)" }
+$r = Invocar PUT "/auth/usuarios/paciente/paciente" $admin @{ pacienteId = $pacienteId }
+if ($r.Status -eq 204) { Ok "Admin vinculó el usuario 'paciente' con $pacienteId" } else { Falla "Vincular paciente devolvió $($r.Status): $($r.Body)" }
+
+# El vínculo se aplica desde el siguiente login: el token nuevo lleva paciente_id.
+$pacienteVinculado = Login "paciente" "paciente123"
+$r = Invocar GET "/pacientes/api/pacientes/$pacienteId" $pacienteVinculado $null
+if ($r.Status -eq 200) { Ok "El paciente lee su propio registro -> 200" } else { Falla "El paciente leyendo su registro devolvió $($r.Status): $($r.Body)" }
+$r = Invocar GET "/pacientes/api/pacientes/$pacienteId/evolucion" $pacienteVinculado $null
+if ($r.Status -eq 200) { Ok "El paciente lee su evolución -> 200" } else { Falla "El paciente leyendo su evolución devolvió $($r.Status): $($r.Body)" }
+$r = Invocar GET "/pacientes/api/pacientes/$pacienteSinCatering" $pacienteVinculado $null
+if ($r.Status -eq 403) { Ok "El paciente leyendo a otro paciente -> 403" } else { Falla "El paciente leyendo a otro paciente devolvió $($r.Status)" }
+$r = Invocar GET "/pacientes/api/pacientes" $pacienteVinculado $null
+if ($r.Status -eq 403) { Ok "El paciente listando pacientes -> 403 (matriz del Gateway)" } else { Falla "El paciente listando pacientes devolvió $($r.Status)" }
 
 # ----------------------------------------------------------------------------------------
 Write-Host ""
