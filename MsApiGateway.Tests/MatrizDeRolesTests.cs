@@ -88,6 +88,22 @@ public sealed class MatrizDeRolesTests : IClassFixture<FabricaGateway>
         Assert.Empty(fallos);
     }
 
+    [Theory]
+    [InlineData("/plan-nutricional/planes")]   // fila admin, nutricionista
+    [InlineData("/plan-nutricional/fuera-de-la-matriz")]   // comodín solo admin
+    public async Task Un_token_con_varios_roles_responde_403_aunque_uno_sea_admin(string ruta)
+    {
+        // Arrange
+        var token = Tokens.ConRoles(_fabrica, ["paciente", "admin"]);
+
+        // Act
+        var respuesta = await _cliente.SendAsync(_fabrica.Solicitud(HttpMethod.Get, ruta, token));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        Assert.Equal("ACCESO_DENEGADO", (await CuerpoDeError.LeerAsync(respuesta))?.Codigo);
+    }
+
     [Fact]
     public async Task Cada_fila_con_un_rol_permitido_llega_al_proxy()
     {

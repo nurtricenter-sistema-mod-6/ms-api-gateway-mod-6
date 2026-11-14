@@ -92,6 +92,7 @@ Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."
 | Sin token o token inválido | 401 | `NO_AUTENTICADO` |
 | Usuario o contraseña incorrectos | 401 | `CREDENCIALES_INVALIDAS` |
 | Rol fuera de la matriz | 403 | `ACCESO_DENEGADO` |
+| Token con más de un `rol` (arreglo JSON, S26) | 403 | `ACCESO_DENEGADO` |
 | Ruta inexistente en el Gateway | 404 | `RECURSO_NO_ENCONTRADO` |
 | Límite de solicitudes superado | 429 | `DEMASIADAS_SOLICITUDES` |
 | Servicio sin instancias sanas o que no responde | 503 / 502 | `SERVICIO_NO_DISPONIBLE` |

@@ -64,10 +64,14 @@ var matriz = builder.Configuration.GetSection("MatrizRoles").Get<List<FilaMatriz
     ?? throw new InvalidOperationException("Falta la sección MatrizRoles (matriz-roles.json).");
 
 // Una política por conjunto de roles de la matriz ("roles:admin,nutricionista", ...).
+// S26: un token lleva exactamente un "rol"; un arreglo (["paciente","admin"]) es un token
+// malformado y responde 403 como en los demás servicios, nunca se toma el rol más alto.
 builder.Services.AddAuthorization(options =>
 {
     foreach (var roles in ConstructorDeRutas.ConjuntosDeRoles(matriz))
-        options.AddPolicy(ConstructorDeRutas.NombreDePolitica(roles), policy => policy.RequireRole(roles));
+        options.AddPolicy(ConstructorDeRutas.NombreDePolitica(roles), policy => policy
+            .RequireRole(roles)
+            .RequireAssertion(ctx => ctx.User.FindAll("rol").Count() == 1));
 });
 builder.Services.AddSingleton<EmisorDeTokens>();
 builder.Services.AddSingleton<IRepositorioDeUsuarios, RepositorioDeUsuariosEnMemoria>();

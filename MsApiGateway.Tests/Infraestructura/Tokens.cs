@@ -10,14 +10,15 @@ namespace MsApiGateway.Tests.Infraestructura;
 /// <summary>Firma tokens con la misma configuración Jwt que el Gateway (sin pasar por el login).</summary>
 public static class Tokens
 {
-    public static string Para(FabricaGateway fabrica, string rol, Guid? pacienteId = null)
+    public static string Para(FabricaGateway fabrica, string rol, Guid? pacienteId = null) =>
+        ConRoles(fabrica, [rol], pacienteId);
+
+    /// <summary>Varios roles se serializan como un arreglo JSON en el claim "rol" (token malformado para S26).</summary>
+    public static string ConRoles(FabricaGateway fabrica, string[] roles, Guid? pacienteId = null)
     {
         var jwt = fabrica.Services.GetRequiredService<IConfiguration>().GetSection("Jwt");
-        var claims = new List<Claim>
-        {
-            new(JwtRegisteredClaimNames.Sub, rol),
-            new("rol", rol),
-        };
+        var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, roles[0]) };
+        claims.AddRange(roles.Select(r => new Claim("rol", r)));
         if (pacienteId is not null)
             claims.Add(new Claim("paciente_id", pacienteId.Value.ToString()));
 
