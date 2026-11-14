@@ -2334,8 +2334,66 @@
     },
     {
       "name": "03 · Extra: el paciente modifica su calendario (Luis)",
-      "description": "Opcional, después del paso 5. El **rol paciente** cambia la dirección de un día y marca un día sin entrega (con al menos 2 días de anticipación, HU-26/27/28). Catering publica `direccion_entrega.cambiada` y `dia_sin_entrega.marcado`, que consume Producción para sus etiquetas.",
+      "description": "Opcional, después del paso 5. El **rol paciente** cambia la dirección de un día y marca un día sin entrega (con al menos 2 días de anticipación, HU-26/27/28). Catering publica `direccion_entrega.cambiada` y `dia_sin_entrega.marcado`, que consume Producción para sus etiquetas.\n\nDesde P4 el paciente solo modifica su propio calendario (S4, claim `paciente_id`): el primer paso vincula el usuario `paciente` con el paciente del flujo. Una regla de negocio incumplida responde 400 con `{codigo, mensaje}` (S19), ya no 422.",
       "item": [
+        {
+          "name": "Vincular el usuario 'paciente' con el paciente del flujo (admin) → 204",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_admin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/auth/usuarios/paciente/paciente",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pacienteId\": \"{{paciente_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "S4: con rol paciente, catering solo deja tocar el calendario propio, y lo reconoce por el claim `paciente_id` del token. El Gateway lo emite cuando el usuario está vinculado a un paciente; el vínculo se aplica desde el siguiente login, por eso el test vuelve a pedir el token del paciente."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});",
+                  "// El token nuevo del paciente ya lleva paciente_id.",
+                  "pm.sendRequest({",
+                  "    url: pm.variables.replaceIn('{{gateway}}/auth/login'),",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ usuario: 'paciente', password: 'paciente123' }) }",
+                  "}, function (err, res) {",
+                  "    pm.test('El nuevo token del paciente lleva paciente_id', function () {",
+                  "        pm.expect(err).to.equal(null);",
+                  "        const datos = res.json();",
+                  "        pm.expect(datos.pacienteId).to.equal(pm.collectionVariables.get('paciente_id'));",
+                  "        pm.collectionVariables.set('token_paciente', datos.accessToken);",
+                  "        pm.collectionVariables.set('token_paciente_expira', String(Date.parse(datos.expiraEn)));",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Cambiar dirección de un día (rol paciente) → 204",
           "request": {
@@ -2421,7 +2479,7 @@
           ]
         },
         {
-          "name": "Cambio sin 2 días de anticipación → 422 (HU-28)",
+          "name": "Cambio sin 2 días de anticipación → 400 (HU-28)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -2454,8 +2512,13 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 422', function () {",
-                  "    pm.response.to.have.status(422);",
+                  "pm.test('Responde 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Cuerpo {codigo, mensaje} (S19)', function () {",
+                  "    const cuerpo = pm.response.json();",
+                  "    pm.expect(cuerpo.codigo).to.be.a('string');",
+                  "    pm.expect(cuerpo.mensaje).to.be.a('string');",
                   "});"
                 ]
               }

@@ -151,11 +151,19 @@ $planId = $r.Body.id
 Ok "Plan creado: $planId"
 
 # ----------------------------------------------------------------------------------------
-Escribir-Paso "5. servicio.contratado (CATERING): ms-contratos -> ms-catering / ms-produccion / ms-pacientes"
-Esperar-Hasta "ms-contratos recibió plan_nutricional.creado (contrata CATERING)" {
+Escribir-Paso "5. Saga de catering (S22): servicio.contratado -> calendario.creado -> contrato confirmado"
+$contratoCatering = Esperar-Hasta "ms-contratos recibió plan_nutricional.creado (contrata CATERING)" {
     $c = Invocar POST "/contratos/api/contratos" $admin @{ pacienteId = $pacienteId; tipoServicio = "CATERING" }
-    $c.Status -eq 200
-} | Out-Null
+    if ($c.Status -eq 200) { $c.Body }
+}
+if ($contratoCatering) {
+    if ($null -eq $contratoCatering.facturaId) { Ok "El catering nace PENDIENTE_CONFIRMACION, sin factura" }
+    else { Falla "El catering nació con factura $($contratoCatering.facturaId)" }
+    Esperar-Hasta "ms-contratos confirmó el catering al recibir calendario.creado (ACTIVO con factura)" {
+        $c = Invocar GET "/contratos/api/contratos/$($contratoCatering.contratoId)" $admin $null
+        $c.Status -eq 200 -and $c.Body.estado -eq "ACTIVO" -and $null -ne $c.Body.factura
+    } | Out-Null
+}
 
 $calendario = Esperar-Hasta "ms-catering creó el calendario de entregas" {
     $c = Invocar GET "/catering/calendarios/paciente/$pacienteId" $admin $null
@@ -219,10 +227,19 @@ $codigo = & curl.exe -s -o NUL -w "%{http_code}" -X POST "$Gateway/logistica/api
     -H "Authorization: Bearer $repartidor" -F "Tipo=FOTO" -F "ReceptorNombre=Ana Pérez" -F "Archivo=@$png;type=image/png"
 if ($codigo -eq "200") { Ok "Entrega confirmada con constancia" } else { Falla "Confirmar entrega devolvió $codigo" }
 
-Esperar-Hasta "ms-pacientes recibió entrega.confirmada (inbox EventosProcesados)" {
+$entregaConfirmada = Esperar-Hasta "ms-pacientes recibió entrega.confirmada (inbox EventosProcesados)" {
     $c = Invocar GET "/pacientes/api/integracion/eventos-recibidos?cantidad=50" $admin $null
-    $c.Status -eq 200 -and (@($c.Body) | Where-Object { $_.routingKey -eq "entrega.confirmada" -and $_.payload.paqueteId -eq $paqueteId })
-} | Out-Null
+    if ($c.Status -eq 200) { @($c.Body) | Where-Object { $_.routingKey -eq "entrega.confirmada" -and $_.payload.paqueteId -eq $paqueteId } | Select-Object -First 1 }
+}
+
+# S1/S25: la evidencia vive en la base de logística y solo se sirve con token.
+$urlEvidencia = $entregaConfirmada.payload.constancia.urlEvidencia
+if ($urlEvidencia) {
+    $r = Invocar GET "/logistica$urlEvidencia" $null $null
+    if ($r.Status -eq 401) { Ok "Evidencia sin token -> 401" } else { Falla "Evidencia sin token devolvió $($r.Status)" }
+    $r = Invocar GET "/logistica$urlEvidencia" $repartidor $null
+    if ($r.Status -eq 200) { Ok "Evidencia con token de repartidor -> 200" } else { Falla "Evidencia con token devolvió $($r.Status)" }
+} else { Falla "entrega.confirmada no trae constancia.urlEvidencia" }
 
 # ----------------------------------------------------------------------------------------
 Escribir-Paso "8. evaluacion.registrada: ms-pacientes -> ms-contratos (control adicional, RN-06)"
@@ -260,6 +277,17 @@ $r = Invocar GET "/pacientes/api/pacientes/$pacienteSinCatering" $pacienteVincul
 if ($r.Status -eq 403) { Ok "El paciente leyendo a otro paciente -> 403" } else { Falla "El paciente leyendo a otro paciente devolvió $($r.Status)" }
 $r = Invocar GET "/pacientes/api/pacientes" $pacienteVinculado $null
 if ($r.Status -eq 403) { Ok "El paciente listando pacientes -> 403 (matriz del Gateway)" } else { Falla "El paciente listando pacientes devolvió $($r.Status)" }
+
+# La misma pertenencia en cada servicio que el paciente puede leer (S4).
+foreach ($caso in @(
+        @{ Nombre = "sus facturas (ms-contratos)"; Propia = "/contratos/api/pacientes/$pacienteId/facturas"; Ajena = "/contratos/api/pacientes/$pacienteSinCatering/facturas" },
+        @{ Nombre = "su calendario (ms-catering)"; Propia = "/catering/calendarios/paciente/$pacienteId"; Ajena = "/catering/calendarios/paciente/$pacienteSinCatering" },
+        @{ Nombre = "sus planes (ms-plan-nutricional)"; Propia = "/plan-nutricional/planes/paciente/$pacienteId"; Ajena = "/plan-nutricional/planes/paciente/$pacienteSinCatering" })) {
+    $r = Invocar GET $caso.Propia $pacienteVinculado $null
+    if ($r.Status -eq 200) { Ok "El paciente lee $($caso.Nombre) -> 200" } else { Falla "El paciente leyendo $($caso.Nombre) devolvió $($r.Status): $($r.Body)" }
+    $r = Invocar GET $caso.Ajena $pacienteVinculado $null
+    if ($r.Status -eq 403) { Ok "El paciente leyendo lo de otro paciente en $($caso.Nombre) -> 403" } else { Falla "Lo ajeno en $($caso.Nombre) devolvió $($r.Status)" }
+}
 
 # ----------------------------------------------------------------------------------------
 Write-Host ""
