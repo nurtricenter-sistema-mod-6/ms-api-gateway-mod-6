@@ -5,8 +5,9 @@ obj/
 # Archivos temporales de trabajo
 tmp_media/
 
-# Documentos del curso (no forman parte del código)
-DOCS/
+# Documentos del curso (no forman parte del código); el diseño del servicio sí se versiona
+DOCS/*
+!DOCS/DESIGN.md
 
 # Visual Studio / Rider
 .vs/

@@ -37,7 +37,7 @@ En cada repo se trabaja en la rama `feature/integracion-modulo5`.
 
 ## Fase 0: Documentación
 - [x] `PLAN_DEFENSA_FINAL.md` (este archivo)
-- [x] `documentacion/ARQUITECTURA.md`: arquitectura actualizada y catálogo de eventos implementado
+- [x] `documentacion/ARQUITECTURA.md`: arquitectura actualizada y catálogo de eventos implementado (retirado en P9: lo absorbe el `ARQUITECTURA.md` de la raíz)
 
 ## Fase 1: Infraestructura y API Gateway (`ms-api-gateway`)
 - [x] `docker-compose.yml` con consul, rabbitmq (management) y gateway, en la red externa `nurtricenter_net`
@@ -58,7 +58,7 @@ En cada repo se trabaja en la rama `feature/integracion-modulo5`.
 - [x] Nuevo evento `evaluacion.registrada` (Pacientes)
 - [x] Nuevo evento `paquetes.listos` (Producción), alineado con el pact de Logística
 - [x] Consumidor RabbitMQ genérico con dead-letter queue e inbox idempotente (`EventosProcesados`)
-- [x] `PacientesApiClient` deja de registrarse en DI: no hay HTTP entre servicios en ejecución (la clase se conserva solo para los tests Pact del Módulo 4)
+- [x] `PacientesApiClient` deja de registrarse en DI: no hay HTTP entre servicios en ejecución (retirado en P9: la clase, su pact y la verificación de proveedor en ms-pacientes se eliminaron)
 - [x] `docker-compose.yml` por servicio (SQL Server + api)
 
 ## Fase 3: Elvis (contratos-facturacion, logistica-entrega)
@@ -76,7 +76,7 @@ En cada repo se trabaja en la rama `feature/integracion-modulo5`.
 - [x] `security.py` valida la audience
 - [x] `PacienteGatewayHttp` no se usaba en ejecución; se quitó junto con sus pacts de consumidor (INC-5, opción A)
 - [x] Catering consume `incidencia_entrega.registrada` y agrega un día de reposición
-- [x] Se corrige `EVENTOS_INTEGRACION.md` §3 (Outbox)
+- [x] Se corrige `EVENTOS_INTEGRACION.md` §3 (Outbox) (documento retirado en `41b6971`)
 
 ## Fase 5: Verificación
 - [x] Sistema completo arriba (17 contenedores) con `docker-compose.sistema.yml`
@@ -91,15 +91,15 @@ En cada repo se trabaja en la rama `feature/integracion-modulo5`.
 Se registraron siguiendo su protocolo (`CLAUDE.md`) y se resolvieron a pedido del grupo; la fase del Módulo 5 quedó documentada en `docs/DESIGN.md` §21 de cada repo:
 
 - Registro único `../INCOHERENCIAS.md` (antes `docs/INCOHERENCIAS.md` de cada repo):
-  - CON-INC-6 (opción B): `SISTEMA.md` §10/§11 describen la fase sin broker.
+  - CON-INC-6 (opción B): `SISTEMA.md` §10/§11 describen la fase sin broker (documento retirado en `41b6971`).
   - CON-INC-7 (opción A): contratos de §9 vs. lo que viaja por RabbitMQ.
   - LOG-INC-3 (opción B): la misma situación de §10/§11.
   - LOG-INC-4 (opción C): coordenadas por defecto cuando BC4 no geolocaliza.
 
 ## Entregables de documentación
 
-- [x] `documentacion/ARQUITECTURA.md`: requisitos, patrones y catálogo de eventos
-- [x] `documentacion/COMPOSICION_DEL_SISTEMA.md`: contenedores, repos, capas y configuración
+- [x] `ARQUITECTURA.md` (raíz): arquitectura completa, requisitos, patrones, despliegue (P9: absorbe los antiguos `documentacion/ARQUITECTURA.md` y `COMPOSICION_DEL_SISTEMA.md`)
+- [x] `docs/DESIGN.md` de cada servicio y `odd/evidencia-defensa.md` (P9)
 - [x] `documentacion/FLUJO_PRESENTACION.md`: guion de la defensa con comandos
 - [x] `UNIVERSIDAD NUR -.docx` actualizado a 6 microservicios y nuevo Context Map
 - [x] Contratos: crear un servicio duplicado en el catálogo responde 409 `C15_SERVICIO_TIPO_YA_ACTIVO` (antes 500)

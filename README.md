@@ -2,8 +2,9 @@
 
 API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del proyecto **NurTricenter** (Diplomado de Arquitectura de Microservicios) y de la defensa final del Módulo 5. Este repo también contiene la infraestructura compartida (Consul y RabbitMQ) y el compose que levanta el sistema completo.
 
-- **Arquitectura y catálogo de eventos:** [`documentacion/ARQUITECTURA.md`](documentacion/ARQUITECTURA.md)
-- **Composición del sistema (contenedores, repos, capas):** [`documentacion/COMPOSICION_DEL_SISTEMA.md`](documentacion/COMPOSICION_DEL_SISTEMA.md)
+- **Arquitectura completa del sistema:** [`ARQUITECTURA.md`](../ARQUITECTURA.md) (raíz); catálogo de eventos en [`ESTADO-IMPLEMENTACION.md` §5](../ESTADO-IMPLEMENTACION.md)
+- **Diseño del gateway:** [`docs/DESIGN.md`](docs/DESIGN.md)
+- **Evidencia de R1–R6:** [`odd/evidencia-defensa.md`](../odd/evidencia-defensa.md)
 - **Guion de la presentación:** [`documentacion/FLUJO_PRESENTACION.md`](documentacion/FLUJO_PRESENTACION.md)
 - **Checklist de la defensa:** [`PLAN_DEFENSA_FINAL.md`](PLAN_DEFENSA_FINAL.md)
 

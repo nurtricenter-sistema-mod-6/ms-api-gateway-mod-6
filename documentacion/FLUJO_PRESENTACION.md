@@ -27,7 +27,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 - [ ] Consul (http://localhost:8500/ui) muestra 7 servicios en verde.
 - [ ] Corrida de ensayo: `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1`. Debe terminar en «todas las verificaciones pasaron».
 - [ ] **Esperar 1 minuto antes de la demo real**: el login tiene rate limiting (10 intentos por minuto) y el ensayo los consume.
-- [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, guest/guest), `documentacion/ARQUITECTURA.md`.
+- [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, guest/guest), [`ARQUITECTURA.md`](../../ARQUITECTURA.md) de la raíz.
 
 ---
 
@@ -42,7 +42,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 
 ## 2. Arquitectura (3 min)
 
-**Mostrar:** el diagrama de `documentacion/ARQUITECTURA.md` §2 y la tabla de requisitos de §1.
+**Mostrar:** el diagrama de componentes de [`ARQUITECTURA.md`](../../ARQUITECTURA.md) §4 y la tabla de requerimientos de §2.
 
 **Decir:**
 1. **API Gateway (YARP).** Es la única puerta de entrada. Emite el JWT (`POST /auth/login`) y lo exige en todas las rutas.
@@ -138,7 +138,7 @@ Invoke-RestMethod -Headers @{Authorization="Bearer $admin"} "http://localhost:50
 # 1) Apagar el broker
 docker stop rabbitmq
 
-# 2) Registrar un paciente: la API responde 201 aunque RabbitMQ esté caído
+# 2) Registrar un paciente: la API responde 200 aunque RabbitMQ esté caído
 $body = '{"nombre":"Outbox","apellido":"Demo","fechaNacimiento":"1990-01-01","email":"outbox@demo.com","direccion":"Av. Demo 1","telefono":"70000009","nutricionistaId":"' + [guid]::NewGuid() + '","nroIdentificacion":"5550001"}'
 $id = (Invoke-RestMethod -Method Post -Headers @{Authorization="Bearer $admin"} -ContentType "application/json" `
        -Body $body http://localhost:5000/pacientes/api/pacientes).id
