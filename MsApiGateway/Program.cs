@@ -68,6 +68,10 @@ var matriz = builder.Configuration.GetSection("MatrizRoles").Get<List<FilaMatriz
 // malformado y responde 403 como en los demás servicios, nunca se toma el rol más alto.
 builder.Services.AddAuthorization(options =>
 {
+    // S8 (INC-6): autenticacion por defecto; los endpoints publicos se declaran AllowAnonymous.
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
     foreach (var roles in ConstructorDeRutas.ConjuntosDeRoles(matriz))
         options.AddPolicy(ConstructorDeRutas.NombreDePolitica(roles), policy => policy
             .RequireRole(roles)
@@ -94,7 +98,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
 builder.Services.AddHealthChecks()
     .AddCheck<ConsulHealthCheck>("consul")
-    .AddCheck<RabbitMqHealthCheck>("rabbitmq");
+    .AddCheck<RabbitMqHealthCheck>("broker");
 
 // --- Rutas y clusters de YARP --------------------------------------------------------
 // Las RUTAS salen de matriz-roles.json (una por fila) más una ruta comodín solo admin por
@@ -154,16 +158,39 @@ app.MapGet("/", (IReadOnlyList<ServicioDestino> destinos) => Results.Ok(new
     rabbitMqUi = "http://localhost:15672",
     login = "POST /auth/login { \"usuario\": \"admin\", \"password\": \"admin123\" }",
     rutas = destinos.Select(d => $"{d.Prefijo}/{{**ruta}} -> {d.Nombre} (resuelto vía Consul)"),
-}));
+})).AllowAnonymous();
 
 // Lo consulta Consul (Service Discovery): 503 si Consul o RabbitMQ no responden (S8 / H2).
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
     ResponseWriter = RespuestaSalud.EscribirAsync,
-});
+}).AllowAnonymous();
 
-app.MapPost("/auth/login", (SolicitudLogin solicitud, EmisorDeTokens emisor, IRepositorioDeUsuarios usuarios) =>
+// El cuerpo se lee a mano (no se enlaza como parametro): asi el enrutador no crea su endpoint
+// interno de rechazo 415, que no es anonimo y la FallbackPolicy (S8) responderia 401.
+app.MapPost("/auth/login", async (HttpRequest request, EmisorDeTokens emisor, IRepositorioDeUsuarios usuarios) =>
 {
+    if (!request.HasJsonContentType())
+    {
+        var (codigo415, mensaje415) = RespuestasDeError.PorStatus(StatusCodes.Status415UnsupportedMediaType);
+        return RespuestasDeError.Resultado(StatusCodes.Status415UnsupportedMediaType, codigo415, mensaje415);
+    }
+
+    SolicitudLogin? solicitud;
+    try
+    {
+        solicitud = await request.ReadFromJsonAsync<SolicitudLogin>();
+    }
+    catch (System.Text.Json.JsonException)
+    {
+        solicitud = null;
+    }
+    if (solicitud is null)
+    {
+        var (codigo400, mensaje400) = RespuestasDeError.PorStatus(StatusCodes.Status400BadRequest);
+        return RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, codigo400, mensaje400);
+    }
+
     var usuario = usuarios.Validar(solicitud.Usuario, solicitud.Password);
     if (usuario is null)
         return RespuestasDeError.Resultado(StatusCodes.Status401Unauthorized, "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.");
@@ -171,7 +198,7 @@ app.MapPost("/auth/login", (SolicitudLogin solicitud, EmisorDeTokens emisor, IRe
     var pacienteId = usuarios.PacienteVinculado(usuario.Usuario);
     var (token, expiraEn) = emisor.Emitir(usuario, pacienteId);
     return Results.Ok(new { accessToken = token, tokenType = "Bearer", expiraEn, usuario = usuario.Usuario, rol = usuario.Rol, pacienteId });
-}).RequireRateLimiting("login");
+}).RequireRateLimiting("login").AllowAnonymous();
 
 // D1: el admin vincula el usuario paciente con su paciente de BC1 (en memoria). Desde el
 // siguiente login, su token lleva el claim paciente_id.

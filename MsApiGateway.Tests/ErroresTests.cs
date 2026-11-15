@@ -48,8 +48,11 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
     [Fact]
     public async Task Ruta_inexistente_responde_404_RECURSO_NO_ENCONTRADO()
     {
+        // Arrange: con token valido (sin token la FallbackPolicy responde antes 401, S8)
+        var solicitud = _fabrica.Solicitud(HttpMethod.Get, "/no-existe", Tokens.Para(_fabrica, Roles.Admin));
+
         // Act
-        var respuesta = await _cliente.GetAsync("/no-existe");
+        var respuesta = await _cliente.SendAsync(solicitud);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);

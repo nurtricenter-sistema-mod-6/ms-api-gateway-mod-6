@@ -55,7 +55,7 @@ public sealed class FabricaGateway : WebApplicationFactory<Program>
                 {
                     opciones.Registrations.Clear();
                     opciones.Registrations.Add(new HealthCheckRegistration("consul", new ComprobacionFija(() => EstadoConsul), null, null));
-                    opciones.Registrations.Add(new HealthCheckRegistration("rabbitmq", new ComprobacionFija(() => EstadoBroker), null, null));
+                    opciones.Registrations.Add(new HealthCheckRegistration("broker", new ComprobacionFija(() => EstadoBroker), null, null));
                 });
             }
         });

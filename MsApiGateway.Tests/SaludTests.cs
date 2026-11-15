@@ -5,8 +5,9 @@ using MsApiGateway.Tests.Infraestructura;
 
 namespace MsApiGateway.Tests;
 
-// S8 (H2, D10): /health del Gateway comprueba Consul y RabbitMQ; si uno falla responde 503
-// para que Consul deje de considerarlo sano.
+// S8 (H2, D10, INC-7): /health del Gateway comprueba Consul y RabbitMQ con el formato unico de H2
+// (DISPONIBLE / NO_DISPONIBLE, componentes consul y broker, sin descripciones); si uno falla
+// responde 503 para que Consul deje de considerarlo sano.
 public sealed class SaludTests
 {
     private static async Task<JsonElement> CuerpoAsync(HttpResponseMessage respuesta) =>
@@ -24,8 +25,24 @@ public sealed class SaludTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var cuerpo = await CuerpoAsync(respuesta);
-        Assert.Equal("Healthy", cuerpo.GetProperty("estado").GetString());
-        Assert.Equal(2, cuerpo.GetProperty("componentes").GetArrayLength());
+        Assert.Equal("DISPONIBLE", cuerpo.GetProperty("estado").GetString());
+        var nombres = cuerpo.GetProperty("componentes").EnumerateArray()
+            .Select(c => c.GetProperty("nombre").GetString()).ToArray();
+        Assert.Equal(new[] { "consul", "broker" }, nombres);
+    }
+
+    [Fact]
+    public async Task Los_componentes_no_exponen_descripciones()
+    {
+        // Arrange
+        await using var fabrica = new FabricaGateway { EstadoBroker = HealthStatus.Unhealthy };
+
+        // Act
+        var respuesta = await fabrica.CreateClient().GetAsync("/health");
+
+        // Assert: H2, solo nombre y estado por componente
+        foreach (var componente in (await CuerpoAsync(respuesta)).GetProperty("componentes").EnumerateArray())
+            Assert.Equal(new[] { "nombre", "estado" }, componente.EnumerateObject().Select(p => p.Name).ToArray());
     }
 
     [Fact]
@@ -39,7 +56,7 @@ public sealed class SaludTests
 
         // Assert
         Assert.Equal(HttpStatusCode.ServiceUnavailable, respuesta.StatusCode);
-        Assert.Equal("Unhealthy", (await CuerpoAsync(respuesta)).GetProperty("estado").GetString());
+        Assert.Equal("NO_DISPONIBLE", (await CuerpoAsync(respuesta)).GetProperty("estado").GetString());
     }
 
     [Fact]
@@ -71,7 +88,7 @@ public sealed class SaludTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, respuesta.StatusCode);
         var componentes = (await CuerpoAsync(respuesta)).GetProperty("componentes").EnumerateArray()
             .ToDictionary(c => c.GetProperty("nombre").GetString()!, c => c.GetProperty("estado").GetString());
-        Assert.Equal("Unhealthy", componentes["consul"]);
-        Assert.Equal("Unhealthy", componentes["rabbitmq"]);
+        Assert.Equal("NO_DISPONIBLE", componentes["consul"]);
+        Assert.Equal("NO_DISPONIBLE", componentes["broker"]);
     }
 }
