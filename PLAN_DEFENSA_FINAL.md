@@ -74,7 +74,7 @@ En cada repo se trabaja en la rama `feature/integracion-modulo5`.
 
 ## Fase 4: Luis (catering, plan-nutricional)
 - [x] `security.py` valida la audience
-- [x] `PacienteGatewayHttp` no se usa en ejecución (se conserva solo para los tests Pact); documentado en `EVENTOS_INTEGRACION.md` §7
+- [x] `PacienteGatewayHttp` no se usaba en ejecución; se quitó junto con sus pacts de consumidor (INC-5, opción A)
 - [x] Catering consume `incidencia_entrega.registrada` y agrega un día de reposición
 - [x] Se corrige `EVENTOS_INTEGRACION.md` §3 (Outbox)
 

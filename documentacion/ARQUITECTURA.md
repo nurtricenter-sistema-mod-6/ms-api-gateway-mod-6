@@ -123,7 +123,7 @@ El secreto compartido se configura con la variable `JWT_SECRET` (ver `.env.examp
 
 ## 6. Comunicación síncrona aceptada
 
-La única comunicación HTTP es **cliente → Gateway → servicio**. Los clientes HTTP entre servicios que quedaron de módulos anteriores **no se usan en ejecución**: no están registrados en el contenedor de dependencias y solo los usan los tests Pact. Son `PacientesApiClient` en Producción y `PacienteGatewayHttp` en Catering y Plan Nutricional.
+La única comunicación HTTP es **cliente → Gateway → servicio**. Los clientes HTTP entre servicios que quedaron de módulos anteriores **no se usan en ejecución**: no están registrados en el contenedor de dependencias y solo los usan los tests Pact. Es `PacientesApiClient` en Producción. Los `PacienteGatewayHttp` de Catering y Plan Nutricional se quitaron junto con sus pacts (INC-5, opción A): describían un endpoint que ms-pacientes no tiene.
 
 ## 7. Cómo se levanta y se prueba
 
