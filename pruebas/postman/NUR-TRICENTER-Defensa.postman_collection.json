@@ -946,8 +946,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Servicio EVALUACION creado (200/201) o ya existía (409)', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 409]);",
+                      "pm.test('Servicio EVALUACION creado (200) o ya existía (409)', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200, 409]);",
                       "});"
                     ]
                   }
@@ -988,8 +988,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Servicio ASESORAMIENTO creado (200/201) o ya existía (409)', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 409]);",
+                      "pm.test('Servicio ASESORAMIENTO creado (200) o ya existía (409)', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200, 409]);",
                       "});"
                     ]
                   }
@@ -1030,8 +1030,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Servicio CATERING creado (200/201) o ya existía (409)', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 409]);",
+                      "pm.test('Servicio CATERING creado (200) o ya existía (409)', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200, 409]);",
                       "});"
                     ]
                   }
@@ -1078,7 +1078,7 @@
           "description": "Pacientes guarda el paciente y, en la misma transacción, la fila de Outbox `paciente.registrado`. Contratos arma su réplica local `PacienteConocido`; nunca consulta a Pacientes por HTTP.",
           "item": [
             {
-              "name": "3.1 Registrar paciente Ana Pérez → 201",
+              "name": "3.1 Registrar paciente Ana Pérez → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1123,10 +1123,10 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 201', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
                       "pm.collectionVariables.set('paciente_id', idDe(pm.response));",
                       "console.log('paciente_id =', pm.collectionVariables.get('paciente_id'));"
@@ -1228,7 +1228,7 @@
           "description": "El nutricionista crea el plan de 15 días. Contratos guarda inicio y duración (vigencia del catering) y Catering recuerda el plan vigente.",
           "item": [
             {
-              "name": "4.1 Crear plan nutricional de 15 días (nutricionista) → 201",
+              "name": "4.1 Crear plan nutricional de 15 días (nutricionista) → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1244,7 +1244,7 @@
                 "url": "{{gateway}}/plan-nutricional/planes",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"paciente_id\": \"{{paciente_id}}\",\n  \"fecha_inicio\": \"{{hoy}}\",\n  \"duracion_dias\": 15,\n  \"necesidad\": {\n    \"calorias\": 2000,\n    \"proteinas\": 120,\n    \"grasas\": 60,\n    \"carbohidratos\": 250\n  },\n  \"recomendacion_texto\": \"Plan de la defensa final\"\n}",
+                  "raw": "{\n  \"pacienteId\": \"{{paciente_id}}\",\n  \"fechaInicio\": \"{{hoy}}\",\n  \"duracionDias\": 15,\n  \"necesidad\": {\n    \"calorias\": 2000,\n    \"proteinas\": 120,\n    \"grasas\": 60,\n    \"carbohidratos\": 250\n  },\n  \"recomendacionTexto\": \"Plan de la defensa final\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1263,10 +1263,10 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 201', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
                       "pm.collectionVariables.set('plan_id', idDe(pm.response));",
                       "console.log('plan_id =', pm.collectionVariables.get('plan_id'));",
@@ -1396,7 +1396,7 @@
                       "function cumple(res) {",
                       "    const codigo = res.code;",
                       "    const cuerpo = cuerpoDe(res);",
-                      "    try { return codigo === 200 && cuerpo.plan_nutricional_id === pm.collectionVariables.get('plan_id'); } catch (e) { return false; }",
+                      "    try { return codigo === 200 && cuerpo.planNutricionalId === pm.collectionVariables.get('plan_id'); } catch (e) { return false; }",
                       "}",
                       "const peticion = {",
                       "    url: pm.variables.replaceIn(pm.request.url.toString()),",
@@ -1416,7 +1416,7 @@
                       "    });",
                       "    if (listo) {",
                       "        const cuerpo = cuerpoDe(res);",
-                      "        pm.collectionVariables.set('calendario_id', cuerpo.id); pm.collectionVariables.set('fecha_fin_original', cuerpo.fecha_fin); console.log('Calendario', cuerpo.id, cuerpo.fecha_inicio, 'a', cuerpo.fecha_fin, cuerpo.total_dias, 'días');",
+                      "        pm.collectionVariables.set('calendario_id', cuerpo.id); pm.collectionVariables.set('fecha_fin_original', cuerpo.fechaFin); console.log('Calendario', cuerpo.id, cuerpo.fechaInicio, 'a', cuerpo.fechaFin, cuerpo.totalDias, 'días');",
                       "    }",
                       "}",
                       "function reintentar(intento) {",
@@ -1440,7 +1440,7 @@
               ]
             },
             {
-              "name": "5.3 Facturas emitidas al paciente",
+              "name": "5.3 ⏳ Facturas emitidas al paciente",
               "request": {
                 "method": "GET",
                 "header": [
@@ -1463,9 +1463,52 @@
                       "pm.test('Responde 200', function () {",
                       "    pm.response.to.have.status(200);",
                       "});",
-                      "pm.test('Tiene al menos 2 facturas (asesoramiento y catering)', function () {",
-                      "    pm.expect(pm.response.json()).to.have.length.of.at.least(2);",
-                      "});"
+                      "// El evento viaja de forma asíncrona (Outbox -> RabbitMQ -> cola -> inbox): se reintenta",
+                      "// la misma petición cada 2 s hasta que el servicio consumidor reaccionó (máx. 60 s).",
+                      "const MAX_INTENTOS = 30;",
+                      "const ESPERA_MS = 2000;",
+                      "function cuerpoDe(res) { try { return res.json(); } catch (e) { return null; } }",
+                      "function cumple(res) {",
+                      "    const codigo = res.code;",
+                      "    const cuerpo = cuerpoDe(res);",
+                      "    try { return codigo === 200 && Array.isArray(cuerpo) && cuerpo.length >= 2; } catch (e) { return false; }",
+                      "}",
+                      "const peticion = {",
+                      "    url: pm.variables.replaceIn(pm.request.url.toString()),",
+                      "    method: pm.request.method,",
+                      "    header: [",
+                      "        { key: 'Authorization', value: 'Bearer ' + pm.collectionVariables.get('token_admin') },",
+                      "        { key: 'Content-Type', value: 'application/json' }",
+                      "    ]",
+                      "};",
+                      "if (pm.request.body && pm.request.body.raw) {",
+                      "    peticion.body = { mode: 'raw', raw: pm.variables.replaceIn(pm.request.body.raw) };",
+                      "}",
+                      "function terminar(res, intentos) {",
+                      "    const listo = !!res && cumple(res);",
+                      "    pm.test('Tiene al menos 2 facturas (asesoramiento y catering)' + (intentos ? ' (tras ' + intentos + ' reintento/s)' : ''), function () {",
+                      "        pm.expect(listo, 'El evento no llegó a tiempo. Última respuesta: ' + (res ? res.code + ' ' + res.text() : 'sin respuesta')).to.be.true;",
+                      "    });",
+                      "    if (listo) {",
+                      "        const cuerpo = cuerpoDe(res);",
+                      "        console.log('Facturas', cuerpo.length);",
+                      "    }",
+                      "}",
+                      "function reintentar(intento) {",
+                      "    setTimeout(function () {",
+                      "        pm.sendRequest(peticion, function (err, res) {",
+                      "            if (!err && cumple(res)) { return terminar(res, intento); }",
+                      "            if (intento >= MAX_INTENTOS) { return terminar(err ? null : res, intento); }",
+                      "            reintentar(intento + 1);",
+                      "        });",
+                      "    }, ESPERA_MS);",
+                      "}",
+                      "if (cumple(pm.response)) {",
+                      "    terminar(pm.response, 0);",
+                      "} else {",
+                      "    console.log('Todavía no llegó el evento (' + pm.response.code + '); reintentando cada 2 s...');",
+                      "    reintentar(1);",
+                      "}"
                     ]
                   }
                 }
@@ -1478,7 +1521,7 @@
           "description": "Producción arma el paquete con los datos de su réplica (contrato, CI, dirección) y, al entregarlo a logística, publica `paquetes.listos`.",
           "item": [
             {
-              "name": "6.1 Generar orden de producción (cocina) → 201",
+              "name": "6.1 Generar orden de producción (cocina) → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1522,10 +1565,10 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 201', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
                       "pm.collectionVariables.set('orden_id', idDe(pm.response));",
                       "console.log('orden_id =', pm.collectionVariables.get('orden_id'));"
@@ -1535,7 +1578,7 @@
               ]
             },
             {
-              "name": "6.2 Armar paquete etiquetado → 201",
+              "name": "6.2 Armar paquete etiquetado → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1570,10 +1613,10 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 201', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
                       "pm.collectionVariables.set('paquete_id', idDe(pm.response));",
                       "console.log('paquete_id =', pm.collectionVariables.get('paquete_id'));"
@@ -1583,7 +1626,7 @@
               ]
             },
             {
-              "name": "6.3 Agregar porción → 201",
+              "name": "6.3 Agregar porción → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1618,12 +1661,12 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 201', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
-                      "pm.collectionVariables.set('porcion_id', idDe(pm.response));",
+                      "pm.collectionVariables.set('porcion_id', pm.response.json().porciones.slice(-1)[0].id);",
                       "console.log('porcion_id =', pm.collectionVariables.get('porcion_id'));"
                     ]
                   }
@@ -1631,7 +1674,7 @@
               ]
             },
             {
-              "name": "6.4 Envasar porción → 204",
+              "name": "6.4 Envasar porción → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1651,8 +1694,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Responde 200 o 204', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                       "});"
                     ]
                   }
@@ -1660,7 +1703,7 @@
               ]
             },
             {
-              "name": "6.5 Entregar a logística (publica paquetes.listos) → 204",
+              "name": "6.5 Entregar a logística (publica paquetes.listos) → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1680,8 +1723,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Responde 200 o 204', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                       "});"
                     ]
                   }
@@ -1802,10 +1845,10 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 200 o 201', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                       "});",
                       "pm.collectionVariables.set('repartidor_id', idDe(pm.response));",
                       "console.log('repartidor_id =', pm.collectionVariables.get('repartidor_id'));"
@@ -1850,10 +1893,10 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 200 o 201', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                       "});",
                       "pm.collectionVariables.set('ruta_id', idDe(pm.response));",
                       "console.log('ruta_id =', pm.collectionVariables.get('ruta_id'));"
@@ -1896,8 +1939,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Responde 200 o 204', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                       "});"
                     ]
                   }
@@ -1925,8 +1968,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Responde 200 o 204', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                       "});"
                     ]
                   }
@@ -2082,7 +2125,7 @@
           "description": "Un paciente **sin catering** recibe una evaluación: por evento, Contratos genera y factura un control adicional (RN-06).",
           "item": [
             {
-              "name": "8.1 Registrar paciente Luis Rojas (sin catering) → 201",
+              "name": "8.1 Registrar paciente Luis Rojas (sin catering) → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -2117,10 +2160,10 @@
                     "exec": [
                       "function idDe(res) {",
                       "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                       "}",
-                      "pm.test('Responde 201', function () {",
-                      "    pm.response.to.have.status(201);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.response.to.have.status(200);",
                       "});",
                       "pm.collectionVariables.set('paciente_sin_catering_id', idDe(pm.response));",
                       "console.log('paciente_sin_catering_id =', pm.collectionVariables.get('paciente_sin_catering_id'));"
@@ -2215,6 +2258,49 @@
               ]
             },
             {
+              "name": "8.2b Registrar la consulta inicial (nutricionista) → 200",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token_nutricionista}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{gateway}}/pacientes/api/pacientes/{{paciente_sin_catering_id}}/consulta-inicial",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fecha\": \"{{hoy}}\",\n  \"peso\": 72,\n  \"altura\": 1.75,\n  \"habitosAlimenticios\": \"Come fuera de casa\",\n  \"antecedentesClinicos\": \"Ninguno\",\n  \"necesidadesEspecificas\": \"Bajar de peso\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "description": "Desde P8c (S27) ms-pacientes exige la consulta inicial antes de una evaluación (409 `CONSULTA_INICIAL_REQUERIDA`)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "8.3 Registrar evaluación corporal (nutricionista)",
               "request": {
                 "method": "POST",
@@ -2248,8 +2334,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('Responde 200 o 204', function () {",
-                      "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                       "});"
                     ]
                   }
@@ -2337,7 +2423,7 @@
       "description": "Opcional, después del paso 5. El **rol paciente** cambia la dirección de un día y marca un día sin entrega (con al menos 2 días de anticipación, HU-26/27/28). Catering publica `direccion_entrega.cambiada` y `dia_sin_entrega.marcado`, que consume Producción para sus etiquetas.\n\nDesde P4 el paciente solo modifica su propio calendario (S4, claim `paciente_id`): el primer paso vincula el usuario `paciente` con el paciente del flujo. Una regla de negocio incumplida responde 400 con `{codigo, mensaje}` (S19), ya no 422.",
       "item": [
         {
-          "name": "Vincular el usuario 'paciente' con el paciente del flujo (admin) → 204",
+          "name": "Vincular el usuario 'paciente' con el paciente del flujo (admin) → 200",
           "request": {
             "method": "PUT",
             "header": [
@@ -2371,8 +2457,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 204', function () {",
-                  "    pm.response.to.have.status(204);",
+                  "pm.test('Responde 200 con el vínculo', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().pacienteId).to.eql(pm.collectionVariables.get('paciente_id'));",
                   "});",
                   "// El token nuevo del paciente ya lleva paciente_id.",
                   "pm.sendRequest({",
@@ -2395,7 +2482,7 @@
           ]
         },
         {
-          "name": "Cambiar dirección de un día (rol paciente) → 204",
+          "name": "Cambiar dirección de un día (rol paciente) → 200",
           "request": {
             "method": "PATCH",
             "header": [
@@ -2411,7 +2498,7 @@
             "url": "{{gateway}}/catering/calendarios/{{calendario_id}}/entregas/{{dia_cambio}}/direccion",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nueva_direccion\": {\n    \"direccion\": \"Calle Libertad 456, piso 3\",\n    \"referencia\": \"Oficina 3B\",\n    \"zona\": \"Centro\"\n  }\n}",
+              "raw": "{\n  \"nuevaDireccion\": {\n    \"direccion\": \"Calle Libertad 456, piso 3\",\n    \"referencia\": \"Oficina 3B\",\n    \"zona\": \"Centro\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2428,8 +2515,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 204', function () {",
-                  "    pm.response.to.have.status(204);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.response.to.have.status(200);",
                   "});"
                 ]
               }
@@ -2437,7 +2524,7 @@
           ]
         },
         {
-          "name": "Marcar un día sin entrega (rol paciente) → 204",
+          "name": "Marcar un día sin entrega (rol paciente) → 200",
           "request": {
             "method": "PATCH",
             "header": [
@@ -2470,8 +2557,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 204', function () {",
-                  "    pm.response.to.have.status(204);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.response.to.have.status(200);",
                   "});"
                 ]
               }
@@ -2495,7 +2582,7 @@
             "url": "{{gateway}}/catering/calendarios/{{calendario_id}}/entregas/{{dia_tardio}}/direccion",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nueva_direccion\": {\n    \"direccion\": \"Otra dirección\",\n    \"zona\": \"Norte\"\n  }\n}",
+              "raw": "{\n  \"nuevaDireccion\": {\n    \"direccion\": \"Otra dirección\",\n    \"zona\": \"Norte\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2666,7 +2753,7 @@
       "description": "Opcional, después del paso 5. Un segundo paquete de Ana llega dañado: Logística publica `incidencia_entrega.registrada` con motivo `PAQUETE_DANADO` (imputable a la empresa) y Catering agrega un día de reposición al final del calendario. Se usa otro repartidor porque el primero ya tiene una ruta activa.",
       "item": [
         {
-          "name": "Generar orden (cocina) → 201",
+          "name": "Generar orden (cocina) → 200",
           "request": {
             "method": "POST",
             "header": [
@@ -2710,10 +2797,10 @@
                 "exec": [
                   "function idDe(res) {",
                   "    const cuerpo = res.json();",
-                  "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                  "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                   "}",
-                  "pm.test('Responde 201', function () {",
-                  "    pm.response.to.have.status(201);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.response.to.have.status(200);",
                   "});",
                   "pm.collectionVariables.set('orden2_id', idDe(pm.response));",
                   "console.log('orden2_id =', pm.collectionVariables.get('orden2_id'));"
@@ -2723,7 +2810,7 @@
           ]
         },
         {
-          "name": "Armar segundo paquete → 201",
+          "name": "Armar segundo paquete → 200",
           "request": {
             "method": "POST",
             "header": [
@@ -2758,10 +2845,10 @@
                 "exec": [
                   "function idDe(res) {",
                   "    const cuerpo = res.json();",
-                  "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                  "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                   "}",
-                  "pm.test('Responde 201', function () {",
-                  "    pm.response.to.have.status(201);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.response.to.have.status(200);",
                   "});",
                   "pm.collectionVariables.set('paquete2_id', idDe(pm.response));",
                   "console.log('paquete2_id =', pm.collectionVariables.get('paquete2_id'));"
@@ -2771,7 +2858,7 @@
           ]
         },
         {
-          "name": "Agregar porción → 201",
+          "name": "Agregar porción → 200",
           "request": {
             "method": "POST",
             "header": [
@@ -2806,12 +2893,12 @@
                 "exec": [
                   "function idDe(res) {",
                   "    const cuerpo = res.json();",
-                  "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                  "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                   "}",
-                  "pm.test('Responde 201', function () {",
-                  "    pm.response.to.have.status(201);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.response.to.have.status(200);",
                   "});",
-                  "pm.collectionVariables.set('porcion2_id', idDe(pm.response));",
+                  "pm.collectionVariables.set('porcion2_id', pm.response.json().porciones.slice(-1)[0].id);",
                   "console.log('porcion2_id =', pm.collectionVariables.get('porcion2_id'));"
                 ]
               }
@@ -2819,7 +2906,7 @@
           ]
         },
         {
-          "name": "Envasar porción → 204",
+          "name": "Envasar porción → 200",
           "request": {
             "method": "POST",
             "header": [
@@ -2839,8 +2926,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200 o 204', function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                   "});"
                 ]
               }
@@ -2848,7 +2935,7 @@
           ]
         },
         {
-          "name": "Entregar a logística → 204",
+          "name": "Entregar a logística → 200",
           "request": {
             "method": "POST",
             "header": [
@@ -2868,8 +2955,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200 o 204', function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                   "});"
                 ]
               }
@@ -2984,10 +3071,10 @@
                 "exec": [
                   "function idDe(res) {",
                   "    const cuerpo = res.json();",
-                  "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                  "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                   "}",
-                  "pm.test('Responde 200 o 201', function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                   "});",
                   "pm.collectionVariables.set('repartidor2_id', idDe(pm.response));",
                   "console.log('repartidor2_id =', pm.collectionVariables.get('repartidor2_id'));"
@@ -3032,10 +3119,10 @@
                 "exec": [
                   "function idDe(res) {",
                   "    const cuerpo = res.json();",
-                  "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                  "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                   "}",
-                  "pm.test('Responde 200 o 201', function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                   "});",
                   "pm.collectionVariables.set('ruta2_id', idDe(pm.response));",
                   "console.log('ruta2_id =', pm.collectionVariables.get('ruta2_id'));"
@@ -3078,8 +3165,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200 o 204', function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                   "});"
                 ]
               }
@@ -3107,8 +3194,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200 o 204', function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
                   "});"
                 ]
               }
@@ -3212,7 +3299,7 @@
                   "function cumple(res) {",
                   "    const codigo = res.code;",
                   "    const cuerpo = cuerpoDe(res);",
-                  "    try { return codigo === 200 && cuerpo.fecha_fin > pm.collectionVariables.get('fecha_fin_original'); } catch (e) { return false; }",
+                  "    try { return codigo === 200 && cuerpo.fechaFin > pm.collectionVariables.get('fecha_fin_original'); } catch (e) { return false; }",
                   "}",
                   "const peticion = {",
                   "    url: pm.variables.replaceIn(pm.request.url.toString()),",
@@ -3232,7 +3319,7 @@
                   "    });",
                   "    if (listo) {",
                   "        const cuerpo = cuerpoDe(res);",
-                  "        console.log('fecha_fin', pm.collectionVariables.get('fecha_fin_original'), '->', cuerpo.fecha_fin, '(', cuerpo.total_dias, 'días)');",
+                  "        console.log('fecha_fin', pm.collectionVariables.get('fecha_fin_original'), '->', cuerpo.fechaFin, '(', cuerpo.totalDias, 'días)');",
                   "    }",
                   "}",
                   "function reintentar(intento) {",
@@ -3262,7 +3349,7 @@
       "description": "**No ejecutar en el Runner**: necesita detener y levantar RabbitMQ desde la terminal. Corresponde al **Bloque 6**.\n\n1. En la terminal: `docker stop rabbitmq`\n2. Enviar **5.1** y **5.2**.\n3. (Opcional) mostrar la fila pendiente en `OutboxMessages` con el `sqlcmd` del guion.\n4. En la terminal: `docker start rabbitmq`\n5. Enviar **5.3**: espera hasta 90 s a que el relay publique el evento y Contratos lo reciba.",
       "item": [
         {
-          "name": "5.1 Con RabbitMQ caído: registrar paciente → 201 igual",
+          "name": "5.1 Con RabbitMQ caído: registrar paciente → 200 igual",
           "request": {
             "method": "POST",
             "header": [
@@ -3288,7 +3375,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "La API responde 201 aunque el broker esté caído: el paciente y la fila de Outbox se guardaron en la misma transacción."
+            "description": "La API responde 200 aunque el broker esté caído: el paciente y la fila de Outbox se guardaron en la misma transacción."
           },
           "event": [
             {
@@ -3307,10 +3394,10 @@
                 "exec": [
                   "function idDe(res) {",
                   "    const cuerpo = res.json();",
-                  "    return typeof cuerpo === 'string' ? cuerpo : cuerpo.id;",
+                  "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
                   "}",
-                  "pm.test('Responde 201', function () {",
-                  "    pm.response.to.have.status(201);",
+                  "pm.test('Responde 200', function () {",
+                  "    pm.response.to.have.status(200);",
                   "});",
                   "pm.collectionVariables.set('outbox_paciente_id', idDe(pm.response));",
                   "console.log('outbox_paciente_id =', pm.collectionVariables.get('outbox_paciente_id'));"

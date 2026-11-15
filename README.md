@@ -80,11 +80,11 @@ Para cambiar un permiso se cambia primero el servicio y después su fila (G2); e
 Con rol `paciente`, los servicios comprueban que el recurso sea suyo comparándolo con el claim `paciente_id` (S4). El Gateway lo emite solo cuando el usuario demo `paciente` está vinculado con un paciente de BC1; sin vínculo no hay claim y los servicios responden 403.
 
 - **Por configuración:** `Seguridad:Usuarios:paciente:PacienteId` (variable `Seguridad__Usuarios__paciente__PacienteId`; en el compose, `PACIENTE_DEMO_ID`). Un valor que no es un GUID válido impide arrancar el Gateway.
-- **En caliente (demo):** el admin llama a `PUT /auth/usuarios/{usuario}/paciente` con `{"pacienteId": "<guid>"}`. Responde 204; 400 `PACIENTE_ID_INVALIDO` si el id no es un GUID o es vacío; 404 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_PACIENTE`; 401/403 si no es admin. El vínculo vive en memoria (se pierde al reiniciar) y se aplica desde el siguiente login.
+- **En caliente (demo):** el admin llama a `PUT /auth/usuarios/{usuario}/paciente` con `{"pacienteId": "<guid>"}`. Responde 200 con `{usuario, rol, pacienteId}`; 400 `ID_INVALIDO` si el id no es un GUID o es vacío; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_PACIENTE`; 401/403 si no es admin. El vínculo vive en memoria (se pierde al reiniciar) y se aplica desde el siguiente login.
 
 ## Errores (S19)
 
-Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."}`. Lo que responde un servicio se reenvía tal cual, con o sin cuerpo.
+Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."}`, con el código y el mensaje del catálogo D2.1 de `REGLAS-MINIMAS.md` §2.2 (S27), y todo éxito es 200 con cuerpo JSON en camelCase. Lo que responde un servicio se reenvía tal cual, con o sin cuerpo.
 
 | Caso | HTTP | `codigo` |
 |---|---|---|
@@ -94,6 +94,8 @@ Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."
 | Rol fuera de la matriz | 403 | `ACCESO_DENEGADO` |
 | Token con más de un `rol` (arreglo JSON, S26) | 403 | `ACCESO_DENEGADO` |
 | Ruta inexistente en el Gateway | 404 | `RECURSO_NO_ENCONTRADO` |
+| Cuerpo demasiado grande | 413 | `SOLICITUD_DEMASIADO_GRANDE` |
+| Content-Type no soportado | 415 | `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
 | Límite de solicitudes superado | 429 | `DEMASIADAS_SOLICITUDES` |
 | Servicio sin instancias sanas o que no responde | 503 / 502 | `SERVICIO_NO_DISPONIBLE` |
 | Bug del Gateway | 500 | `ERROR_INTERNO` (mensaje fijo) |
@@ -155,6 +157,22 @@ El script recorre por el Gateway el flujo completo:
 9. Pertenencia: el admin vincula el usuario `paciente`, que lee su propio registro (200) y no el de otro paciente (403).
 
 En cada paso verifica que el evento correspondiente llegó por RabbitMQ al servicio que debía reaccionar. También comprueba los 401 y 403 de seguridad (incluido un 403 de la matriz del Gateway) y el registro de los 7 servicios en Consul.
+
+Sonda cruzada del estándar de respuestas (T33, S26/S27): envía las mismas entradas inválidas a los seis servicios y al Gateway. Comprueba que un id mal formado dé 400 `ID_INVALIDO`, un id inexistente 400 `*_NO_ENCONTRADO`, un recurso ajeno 403 `ACCESO_DENEGADO`, un cuerpo ilegible 400 `SOLICITUD_INVALIDA`, un Content-Type no soportado 415 y un path inexistente 404, siempre con `{codigo, mensaje}` y sin ningún 5xx. Imprime solo los casos que fallan:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1
+```
+
+Colección `pruebas/postman/NUR-TRICENTER-Defensa` con newman. La carpeta `05 · Transactional Outbox` es manual (hay que detener RabbitMQ), así que la corrida automática la deja afuera:
+
+```powershell
+cd pruebas/postman
+npx -y newman@6 run NUR-TRICENTER-Defensa.postman_collection.json -e NUR-TRICENTER-Local.postman_environment.json `
+  --folder "00 · Infraestructura viva (Bloque 3)" --folder "01 · Seguridad (Bloque 4)" `
+  --folder "02 · Flujo de negocio por eventos (Bloque 5)" --folder "03 · Extra: el paciente modifica su calendario (Luis)" `
+  --folder "04 · Extra: incidencia de entrega → día de reposición (Elvis y Luis)" --folder "06 · Consultas para mostrar en vivo"
+```
 
 Tests del Gateway (sin Docker ni Consul: el Service Discovery, el cliente hacia los servicios y las comprobaciones de salud se reemplazan por dobles):
 

@@ -177,14 +177,16 @@ app.MapPost("/auth/login", (SolicitudLogin solicitud, EmisorDeTokens emisor, IRe
 // siguiente login, su token lleva el claim paciente_id.
 app.MapPut("/auth/usuarios/{usuario}/paciente", (string usuario, SolicitudVinculoPaciente solicitud, IRepositorioDeUsuarios usuarios) =>
 {
+    // S27 (D2.1): un id mal formado o vacío es 400 ID_INVALIDO, igual que en los servicios.
     if (!Guid.TryParse(solicitud.PacienteId, out var pacienteId) || pacienteId == Guid.Empty)
-        return RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "PACIENTE_ID_INVALIDO", "pacienteId debe ser un identificador de paciente válido.");
+        return RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "ID_INVALIDO", "El identificador 'pacienteId' no tiene un formato válido.");
 
+    // S27 (D2, A5): un recurso inexistente es 400, y el éxito es 200 con el vínculo resultante.
     return usuarios.VincularPaciente(usuario, pacienteId) switch
     {
-        ResultadoVinculo.UsuarioInexistente => RespuestasDeError.Resultado(StatusCodes.Status404NotFound, "USUARIO_NO_ENCONTRADO", $"No existe el usuario '{usuario}'."),
+        ResultadoVinculo.UsuarioInexistente => RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "USUARIO_NO_ENCONTRADO", $"No existe el usuario '{usuario}'."),
         ResultadoVinculo.UsuarioNoEsPaciente => RespuestasDeError.Resultado(StatusCodes.Status409Conflict, "USUARIO_NO_ES_PACIENTE", $"El usuario '{usuario}' no tiene rol paciente."),
-        _ => Results.NoContent(),
+        _ => Results.Ok(new { usuario, rol = Roles.Paciente, pacienteId }),
     };
 }).RequireAuthorization(ConstructorDeRutas.NombreDePolitica(new[] { Roles.Admin }));
 

@@ -63,7 +63,7 @@ function Login([string]$Usuario, [string]$Password) {
     return $r.Body.accessToken
 }
 
-function Id($cuerpo) { if ($cuerpo -is [string]) { return $cuerpo.Trim('"') } elseif ($cuerpo.id) { return $cuerpo.id } else { return $cuerpo } }
+function Id($cuerpo) { if ($cuerpo -is [string]) { return $cuerpo.Trim('"') } elseif ($cuerpo.id) { return $cuerpo.id } elseif ($cuerpo.rutaId) { return $cuerpo.rutaId } elseif ($cuerpo.repartidorId) { return $cuerpo.repartidorId } else { return $cuerpo } }
 
 $hoy = (Get-Date).ToString("yyyy-MM-dd")
 
@@ -117,7 +117,7 @@ foreach ($s in @(
         @{ tipo = "CATERING"; nombre = "Catering 15 días"; precio = 1500; moneda = "BOB" })) {
     if ($activos -contains $s.tipo) { Ok "Servicio $($s.tipo) ya existía"; continue }
     $r = Invocar POST "/contratos/api/servicios" $admin $s
-    if ($r.Status -in 200, 201) { Ok "Servicio $($s.tipo) creado" }
+    if ($r.Status -eq 200) { Ok "Servicio $($s.tipo) creado" }
     else { Falla "Crear servicio $($s.tipo) devolvió $($r.Status): $($r.Body)" }
 }
 
@@ -128,7 +128,7 @@ $r = Invocar POST "/pacientes/api/pacientes" $admin @{
     nombre = "Ana"; apellido = "Pérez"; fechaNacimiento = "1990-05-15"; email = "ana.$ci@mail.com"
     direccion = "Av. Banzer 123"; telefono = "70000000"; nutricionistaId = [guid]::NewGuid(); nroIdentificacion = $ci
 }
-if ($r.Status -ne 201) { throw "Registrar paciente devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -ne 200) { throw "Registrar paciente devolvió $($r.Status): $($r.Body)" }
 $pacienteId = Id $r.Body
 Ok "Paciente registrado: $pacienteId (CI $ci)"
 
@@ -142,11 +142,11 @@ Esperar-Hasta "ms-contratos recibió paciente.registrado (contrata ASESORAMIENTO
 # ----------------------------------------------------------------------------------------
 Escribir-Paso "4. plan_nutricional.creado: ms-plan-nutricional -> ms-contratos / ms-catering"
 $r = Invocar POST "/plan-nutricional/planes" $nutri @{
-    paciente_id = $pacienteId; fecha_inicio = $hoy; duracion_dias = 15
+    pacienteId = $pacienteId; fechaInicio = $hoy; duracionDias = 15
     necesidad = @{ calorias = 2000; proteinas = 120; grasas = 60; carbohidratos = 250 }
-    recomendacion_texto = "Plan de prueba E2E"
+    recomendacionTexto = "Plan de prueba E2E"
 }
-if ($r.Status -ne 201) { throw "Crear plan devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -ne 200) { throw "Crear plan devolvió $($r.Status): $($r.Body)" }
 $planId = $r.Body.id
 Ok "Plan creado: $planId"
 
@@ -170,10 +170,10 @@ $calendario = Esperar-Hasta "ms-catering creó el calendario de entregas" {
     if ($c.Status -eq 200) { $c.Body }
 }
 if ($calendario) {
-    Write-Host "   Calendario $($calendario.id): $($calendario.fecha_inicio) a $($calendario.fecha_fin), $($calendario.total_dias) días"
+    Write-Host "   Calendario $($calendario.id): $($calendario.fechaInicio) a $($calendario.fechaFin), $($calendario.totalDias) días"
     Esperar-Hasta "ms-catering vinculó el plan nutricional al calendario" {
         $c = Invocar GET "/catering/calendarios/paciente/$pacienteId" $admin $null
-        $c.Status -eq 200 -and $c.Body.plan_nutricional_id -eq $planId
+        $c.Status -eq 200 -and $c.Body.planNutricionalId -eq $planId
     } | Out-Null
 }
 
@@ -184,19 +184,19 @@ $r = Invocar POST "/produccion/api/ordenes" $cocina @{
     encargadoCocinaId = [guid]::NewGuid(); loteProduccion = "LOTE-E2E"; fecha = $hoy
     items = @(@{ recetaId = $recetaId; cantidadRequerida = 1 })
 }
-if ($r.Status -ne 201) { throw "Generar orden devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -ne 200) { throw "Generar orden devolvió $($r.Status): $($r.Body)" }
 $ordenId = Id $r.Body
 $r = Invocar POST "/produccion/api/paquetes" $cocina @{
     pacienteId = $pacienteId; ordenId = $ordenId; fecha = $hoy
     nombrePaciente = "Ana Pérez"; direccionEntrega = "Av. Banzer 123"; numeroId = $ci
 }
-if ($r.Status -ne 201) { throw "Armar paquete devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -ne 200) { throw "Armar paquete devolvió $($r.Status): $($r.Body)" }
 $paqueteId = Id $r.Body
 $r = Invocar POST "/produccion/api/paquetes/$paqueteId/porciones" $cocina @{ recetaId = $recetaId; cantidad = 250 }
-$porcionId = Id $r.Body
+$porcionId = @($r.Body.porciones)[-1].id  # A5: la porción se agrega y se devuelve el paquete completo
 Invocar POST "/produccion/api/paquetes/$paqueteId/porciones/$porcionId/envasar" $cocina $null | Out-Null
 $r = Invocar POST "/produccion/api/paquetes/$paqueteId/entregar" $cocina $null
-if ($r.Status -in 200, 204) { Ok "Paquete $paqueteId entregado a logística" } else { Falla "Entregar paquete devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -eq 200) { Ok "Paquete $paqueteId entregado a logística" } else { Falla "Entregar paquete devolvió $($r.Status): $($r.Body)" }
 
 Esperar-Hasta "ms-logistica registró el paquete (POR_ASIGNAR)" {
     $c = Invocar GET "/logistica/api/paquetes?fecha=$hoy" $admin $null
@@ -210,7 +210,7 @@ $r = Invocar POST "/logistica/api/repartidores" $admin @{
 }
 $repartidorId = Id $r.Body
 $r = Invocar POST "/logistica/api/rutas" $admin @{ fecha = $hoy; repartidorId = $repartidorId; paqueteIds = @($paqueteId) }
-if ($r.Status -notin 200, 201) { throw "Crear ruta devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -ne 200) { throw "Crear ruta devolvió $($r.Status): $($r.Body)" }
 $rutaId = Id $r.Body
 Invocar POST "/logistica/api/rutas/$rutaId/optimizar" $admin @{
     calle = "Depósito Central"; zona = "Centro"; ciudad = "Santa Cruz"; referencia = $null; latitud = -17.78; longitud = -63.18
@@ -251,10 +251,15 @@ $pacienteSinCatering = Id $r.Body
 Esperar-Hasta "ms-contratos conoce al segundo paciente" {
     (Invocar POST "/contratos/api/contratos" $admin @{ pacienteId = $pacienteSinCatering; tipoServicio = "EVALUACION"; fechaInicio = $hoy }).Status -eq 200
 } | Out-Null
+# Desde P8c (S27) la evaluación exige antes la consulta inicial (409 CONSULTA_INICIAL_REQUERIDA).
+$r = Invocar POST "/pacientes/api/pacientes/$pacienteSinCatering/consulta-inicial" $nutri @{
+    fecha = $hoy; peso = 72; altura = 1.75; habitosAlimenticios = "Come fuera de casa"; antecedentesClinicos = "Ninguno"; necesidadesEspecificas = "Bajar de peso"
+}
+if ($r.Status -eq 200) { Ok "Consulta inicial registrada" } else { Falla "Registrar consulta inicial devolvió $($r.Status): $($r.Body)" }
 $r = Invocar POST "/pacientes/api/pacientes/$pacienteSinCatering/evaluaciones" $nutri @{
     fecha = $hoy; peso = 70.5; cintura = 80; cadera = 95; imc = 23.1; observaciones = "Control E2E"; adherencia = "Alta"; planId = [guid]::NewGuid()
 }
-if ($r.Status -in 200, 204) { Ok "Evaluación registrada" } else { Falla "Registrar evaluación devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -eq 200) { Ok "Evaluación registrada" } else { Falla "Registrar evaluación devolvió $($r.Status): $($r.Body)" }
 Esperar-Hasta "ms-contratos generó y facturó el control adicional" {
     $c = Invocar GET "/contratos/api/pacientes/$pacienteSinCatering/controles" $admin $null
     $c.Status -eq 200 -and @($c.Body).Count -ge 1
@@ -265,7 +270,7 @@ Escribir-Paso "9. Pertenencia del paciente (claim paciente_id, S4)"
 $r = Invocar PUT "/auth/usuarios/paciente/paciente" $nutri @{ pacienteId = $pacienteId }
 if ($r.Status -eq 403) { Ok "Solo el admin vincula usuarios: nutricionista -> 403" } else { Falla "Vincular como nutricionista devolvió $($r.Status)" }
 $r = Invocar PUT "/auth/usuarios/paciente/paciente" $admin @{ pacienteId = $pacienteId }
-if ($r.Status -eq 204) { Ok "Admin vinculó el usuario 'paciente' con $pacienteId" } else { Falla "Vincular paciente devolvió $($r.Status): $($r.Body)" }
+if ($r.Status -eq 200 -and $r.Body.pacienteId -eq $pacienteId) { Ok "Admin vinculó el usuario 'paciente' con $pacienteId" } else { Falla "Vincular paciente devolvió $($r.Status): $($r.Body)" }
 
 # El vínculo se aplica desde el siguiente login: el token nuevo lleva paciente_id.
 $pacienteVinculado = Login "paciente" "paciente123"

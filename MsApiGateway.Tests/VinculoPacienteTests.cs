@@ -55,8 +55,24 @@ public sealed class VinculoPacienteTests
         var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "paciente", "paciente123");
 
         // Assert
-        Assert.Equal(HttpStatusCode.NoContent, vinculo.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, vinculo.StatusCode);
         Assert.Equal(PacienteId, claims["paciente_id"]);
+    }
+
+    [Fact]
+    public async Task Vincular_responde_200_con_el_usuario_vinculado_en_camelCase()
+    {
+        // Arrange
+        await using var fabrica = new FabricaGateway();
+
+        // Act
+        var respuesta = await VincularAsync(fabrica, "paciente", CuerpoVinculo(PacienteId));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(
+            "{\"usuario\":\"paciente\",\"rol\":\"paciente\",\"pacienteId\":\"" + PacienteId + "\"}",
+            await respuesta.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -86,7 +102,7 @@ public sealed class VinculoPacienteTests
     }
 
     [Fact]
-    public async Task Vincular_un_usuario_inexistente_responde_404()
+    public async Task Vincular_un_usuario_inexistente_responde_400_USUARIO_NO_ENCONTRADO()
     {
         // Arrange
         await using var fabrica = new FabricaGateway();
@@ -95,7 +111,7 @@ public sealed class VinculoPacienteTests
         var respuesta = await VincularAsync(fabrica, "fantasma", CuerpoVinculo(PacienteId));
 
         // Assert
-        Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
         Assert.Equal("USUARIO_NO_ENCONTRADO", (await CuerpoDeError.LeerAsync(respuesta))?.Codigo);
     }
 
@@ -104,8 +120,7 @@ public sealed class VinculoPacienteTests
     [InlineData("{\"pacienteId\":\"00000000-0000-0000-0000-000000000000\"}")]
     [InlineData("{\"pacienteId\":\"\"}")]
     [InlineData("{}")]
-    [InlineData("{\"pacienteId\":")]
-    public async Task Vincular_con_un_id_invalido_responde_400(string cuerpo)
+    public async Task Vincular_con_un_id_mal_formado_o_vacio_responde_400_ID_INVALIDO(string cuerpo)
     {
         // Arrange
         await using var fabrica = new FabricaGateway();
@@ -115,7 +130,23 @@ public sealed class VinculoPacienteTests
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
-        Assert.NotNull((await CuerpoDeError.LeerAsync(respuesta))?.Codigo);
+        var error = await CuerpoDeError.LeerAsync(respuesta);
+        Assert.Equal("ID_INVALIDO", error?.Codigo);
+        Assert.Equal("El identificador 'pacienteId' no tiene un formato válido.", error?.Mensaje);
+    }
+
+    [Fact]
+    public async Task Vincular_con_un_cuerpo_ilegible_responde_400_SOLICITUD_INVALIDA()
+    {
+        // Arrange
+        await using var fabrica = new FabricaGateway();
+
+        // Act
+        var respuesta = await VincularAsync(fabrica, "paciente", "{\"pacienteId\":");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        Assert.Equal("SOLICITUD_INVALIDA", (await CuerpoDeError.LeerAsync(respuesta))?.Codigo);
     }
 
     [Fact]
