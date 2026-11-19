@@ -6,7 +6,6 @@ API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del
 - **Diseño del gateway:** [`docs/DESIGN.md`](docs/DESIGN.md)
 - **Evidencia de R1–R6:** [`odd/evidencia-defensa.md`](../odd/evidencia-defensa.md)
 - **Guion de la presentación:** [`documentacion/FLUJO_PRESENTACION.md`](documentacion/FLUJO_PRESENTACION.md)
-- **Checklist de la defensa:** [`PLAN_DEFENSA_FINAL.md`](PLAN_DEFENSA_FINAL.md)
 
 ## Qué hace
 
