@@ -60,6 +60,20 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
     }
 
     [Fact]
+    public async Task Path_inexistente_bajo_un_prefijo_responde_403_ACCESO_DENEGADO_a_un_no_admin()
+    {
+        // Arrange: INC-30, the prefix catch-all route is admin only, so a non-admin never reaches the 404
+        var solicitud = _fabrica.Solicitud(HttpMethod.Get, "/catering/no/existe", Tokens.Para(_fabrica, "paciente"));
+
+        // Act
+        var respuesta = await _cliente.SendAsync(solicitud);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        Assert.Equal("ACCESO_DENEGADO", (await CuerpoDeError.LeerAsync(respuesta))?.Codigo);
+    }
+
+    [Fact]
     public async Task Login_con_credenciales_invalidas_responde_401_CREDENCIALES_INVALIDAS()
     {
         // Act

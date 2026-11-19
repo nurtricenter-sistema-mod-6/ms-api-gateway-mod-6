@@ -93,7 +93,8 @@ Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."
 | Usuario o contraseña incorrectos | 401 | `CREDENCIALES_INVALIDAS` |
 | Rol fuera de la matriz | 403 | `ACCESO_DENEGADO` |
 | Token con más de un `rol` (arreglo JSON, S26) | 403 | `ACCESO_DENEGADO` |
-| Ruta inexistente en el Gateway | 404 | `RECURSO_NO_ENCONTRADO` |
+| Ruta inexistente en el Gateway (fuera de los prefijos) | 404 | `RECURSO_NO_ENCONTRADO` |
+| Path o método no declarado bajo un prefijo, rol distinto de admin (INC-30) | 403 | `ACCESO_DENEGADO` |
 | Cuerpo demasiado grande | 413 | `SOLICITUD_DEMASIADO_GRANDE` |
 | Content-Type no soportado | 415 | `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
 | Límite de solicitudes superado | 429 | `DEMASIADAS_SOLICITUDES` |
@@ -105,7 +106,7 @@ Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."
 Comprueba que Consul tenga líder y que se pueda abrir una conexión con RabbitMQ (`RabbitMq__HostName`, `RabbitMq__Port`, `RabbitMq__UserName`, `RabbitMq__Password`). Responde 200 si ambos están bien y 503 si alguno falla, con el detalle por componente:
 
 ```json
-{ "estado": "Unhealthy", "componentes": [ { "nombre": "consul", "estado": "Healthy", "descripcion": "Consul disponible." }, { "nombre": "rabbitmq", "estado": "Unhealthy", "descripcion": "RabbitMQ no está disponible." } ] }
+{ "estado": "NO_DISPONIBLE", "componentes": [ { "nombre": "consul", "estado": "DISPONIBLE" }, { "nombre": "broker", "estado": "NO_DISPONIBLE" } ] }
 ```
 
 ## Configuración del JWT (S6)
