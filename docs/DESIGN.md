@@ -1,7 +1,6 @@
 # ms-api-gateway — Diseño
 
 API Gateway del sistema Nur-tricenter (sin BC propio) · .NET 8, YARP, Consul, JWT HS256 · puerto host 5000 (contenedor 8080).
-Última verificación contra el código: commit `7ae0173` (rama `feat/plan-adecuacion`).
 
 ## Índice
 
@@ -32,7 +31,7 @@ API Gateway del sistema Nur-tricenter (sin BC propio) · .NET 8, YARP, Consul, J
 El Gateway es la **única entrada pública** del sistema (S1). Hace cuatro cosas:
 
 1. **Autentica**: emite el JWT en `POST /auth/login` con un catálogo de usuarios demo (uno por rol).
-2. **Autoriza por ruta y método**: aplica la matriz de roles (S20) antes de que la solicitud llegue al servicio.
+2. **Autoriza por ruta y método**: aplica la matriz de roles (S3) antes de que la solicitud llegue al servicio.
 3. **Enruta** `/<prefijo>/**` hacia el microservicio dueño, quitando el prefijo, con destinos resueltos en vivo contra Consul.
 4. **Uniformiza los errores propios** al cuerpo `{ "codigo", "mensaje" }` (D2.1), sin tocar los que vienen de un servicio.
 
@@ -42,7 +41,7 @@ No contiene lógica de negocio: ninguna regla del caso de estudio vive aquí (D4
 
 | Aspecto | Valor |
 |---|---|
-| BC | Ninguno (infraestructura de entrada). Numeración BC1–BC6 de `../../CLAUDE.md` §2 |
+| BC | Ninguno (infraestructura de entrada). Numeración BC1–BC6 del sistema |
 | Rol en el mapa de contexto | Puerta de entrada de los seis servicios; no publica ni consume eventos |
 | Upstream | Ninguno de negocio. Depende de Consul (descubrimiento y health) y de RabbitMQ (solo para `/health`) |
 | Downstream | Los seis servicios, a través de las rutas fijas de la tabla siguiente |
@@ -59,14 +58,14 @@ Servicios detrás del gateway (sección `Servicios` de `MsApiGateway/appsettings
 | `produccion` | `/produccion` | BC5 |
 | `ms-logistica` | `/logistica` | BC6 |
 
-La arquitectura completa del sistema vive en la raíz del repositorio; este documento solo cubre el gateway. El catálogo de eventos está en [`../../ESTADO-IMPLEMENTACION.md`](../../ESTADO-IMPLEMENTACION.md) §5 y el gateway no interviene en él.
+Este documento solo cubre el gateway; no interviene en el catálogo de eventos del sistema.
 
 ## 3. Lenguaje ubicuo
 
 | Término | Significado en el gateway |
 |---|---|
 | Servicio destino | Entrada de `Servicios`: `Nombre` (el de Consul) y `Prefijo`. Genera `RouteId = <Nombre>-route` y `ClusterId = <Nombre>-cluster` |
-| Matriz de roles | Lista de filas `{Ruta, Metodos, Roles}` de `MsApiGateway/matriz-roles.json` (S20) |
+| Matriz de roles | Lista de filas `{Ruta, Metodos, Roles}` de `MsApiGateway/matriz-roles.json` |
 | Ruta comodín | Ruta `<prefijo>/{**catch-all}` de menor prioridad (`Order = 1000`), solo `admin`, para lo que la matriz no declara |
 | Política de roles | Política de autorización `roles:<r1>,<r2>` por conjunto de roles distinto |
 | Usuario demo | Cuenta fija en memoria (`UsuariosDemo`), una por rol |
@@ -80,7 +79,7 @@ La arquitectura completa del sistema vive en la raíz del repositorio; este docu
 | U1 | Como usuario del sistema, quiero iniciar sesión para obtener un token que sirva en todos los servicios | `POST /auth/login` → 200 con `accessToken` |
 | U2 | Como admin, quiero vincular el usuario `paciente` con un paciente de BC1 para que sus consultas se limiten a su recurso | `PUT /auth/usuarios/{usuario}/paciente` → 200 |
 | U3 | Como cliente, quiero llamar a cualquier servicio por una sola URL | `/<prefijo>/<ruta>` se reenvía sin el prefijo |
-| U4 | Como sistema, quiero rechazar sin token (401) o con rol ajeno (403) antes de llegar al servicio | Matriz de roles S20 |
+| U4 | Como sistema, quiero rechazar sin token (401) o con rol ajeno (403) antes de llegar al servicio | Matriz de roles |
 | U5 | Como Consul, quiero saber si el gateway está sano | `GET /health` comprueba Consul y RabbitMQ (H2) |
 | U6 | Como operador, quiero que un servicio caído deje de recibir tráfico sin reiniciar el gateway | Actualización periódica de destinos desde Consul |
 
@@ -118,10 +117,10 @@ No aplica: no hay agregados. Las reglas de arranque y de seguridad del gateway s
 |---|---|---|
 | S2 | El JWT se valida siempre (issuer, audience, expiración y firma; tolerancia de 30 s) | `MsApiGateway/Program.cs` (`AddJwtBearer`) |
 | S6 | `Jwt:Secret` es obligatorio: sin él el gateway no arranca | `MsApiGateway/Program.cs` |
-| S20 | Cada fila de la matriz declara métodos, roles conocidos y un prefijo de servicio existente; si no, no arranca | `MsApiGateway/Enrutamiento/ConstructorDeRutas.cs` (`Validar`, `ServicioDe`) |
-| S26 | Un token con más de un claim `rol` se responde 403, aunque uno sea `admin` | `MsApiGateway/Program.cs` (`RequireAssertion`) |
+| S3 | Cada fila de la matriz declara métodos, roles conocidos y un prefijo de servicio existente; si no, no arranca | `MsApiGateway/Enrutamiento/ConstructorDeRutas.cs` (`Validar`, `ServicioDe`) |
+| S8 | Un token con más de un claim `rol` se responde 403, aunque uno sea `admin` | `MsApiGateway/Program.cs` (`RequireAssertion`) |
 | S4 | `paciente_id` solo se emite para el rol `paciente` con un vínculo no vacío | `MsApiGateway/Seguridad/EmisorDeTokens.cs` |
-| D1 | Solo un usuario con rol `paciente` admite vínculo; un `PacienteId` de configuración inválido impide el arranque | `RepositorioDeUsuariosEnMemoria.cs` |
+| Vínculo | Solo un usuario con rol `paciente` admite vínculo; un `PacienteId` de configuración inválido impide el arranque | `RepositorioDeUsuariosEnMemoria.cs` |
 
 ## 7. Máquinas de estado
 
@@ -133,7 +132,7 @@ No aplica: el gateway no define eventos de dominio.
 
 ## 9. Integración con otros contextos
 
-- **Eventos**: no publica ni consume ninguno (no tiene Outbox, Inbox ni cola). No aparece en el catálogo de [`../../ESTADO-IMPLEMENTACION.md`](../../ESTADO-IMPLEMENTACION.md) §5.
+- **Eventos**: no publica ni consume ninguno (no tiene Outbox, Inbox ni cola) y no aparece en el catálogo de eventos del sistema.
 - **RabbitMQ**: solo lo usa `RabbitMqHealthCheck`, que abre y cierra una conexión por comprobación (sección `RabbitMq`).
 - **HTTP hacia los servicios**: es proxy, no cliente de negocio. Reenvía método, cuerpo y cabeceras (incluida `Authorization`) y quita el prefijo (`PathRemovePrefix`). Lo que responde un servicio, con o sin cuerpo, se reenvía tal cual (`Program.cs`, transformación de respuesta que desactiva *status code pages* cuando hay `ProxyResponse`).
 - **Consul**: `DescubrimientoConsul` consulta `Health.Service(nombre, passingOnly: true)`; la dirección se completa con `http://` si el servicio la registró sin esquema.
@@ -145,7 +144,7 @@ No aplica: no usa MediatR ni separa comandos y consultas. Los cuatro endpoints p
 
 ## 11. API REST
 
-Autenticación (S2/S8): el gateway define una `FallbackPolicy` con usuario autenticado: todo endpoint sin política exige token, también un path sin endpoint (sin token ⇒ 401 `NO_AUTENTICADO`; con token ⇒ 404 `RECURSO_NO_ENCONTRADO` fuera de los prefijos de los servicios). Dentro de un prefijo, un path o un método que la matriz no declara cae en la ruta comodín solo `admin`: a otro rol le responde 403 `ACCESO_DENEGADO`, y el admin llega al servicio, que responde su 404 o 405 (excepción documentada en D2, INC-30; tests `ErroresTests.Path_inexistente_bajo_un_prefijo_responde_403_ACCESO_DENEGADO_a_un_no_admin` y `MatrizDeRolesTests.Una_ruta_fuera_de_la_matriz_es_solo_de_admin`). Cada ruta proxeada lleva además su política de roles, y los únicos anónimos son `/`, `/health` y `/auth/login`, declarados con `AllowAnonymous()`. `/auth/login` lee el cuerpo a mano (no lo enlaza como parámetro) para que el enrutador no cree su endpoint interno de rechazo 415, que no es anónimo; así responde 415 `TIPO_DE_CONTENIDO_NO_SOPORTADO` y 400 `SOLICITUD_INVALIDA` del catálogo sin pasar por la `FallbackPolicy` (`Program.cs`). Tests: `AutenticacionPorDefectoTests`.
+Autenticación (S2/S8): el gateway define una `FallbackPolicy` con usuario autenticado: todo endpoint sin política exige token, también un path sin endpoint (sin token ⇒ 401 `NO_AUTENTICADO`; con token ⇒ 404 `RECURSO_NO_ENCONTRADO` fuera de los prefijos de los servicios). Dentro de un prefijo, un path o un método que la matriz no declara cae en la ruta comodín solo `admin`: a otro rol le responde 403 `ACCESO_DENEGADO`, y el admin llega al servicio, que responde su 404 o 405 (D2; tests `ErroresTests.Path_inexistente_bajo_un_prefijo_responde_403_ACCESO_DENEGADO_a_un_no_admin` y `MatrizDeRolesTests.Una_ruta_fuera_de_la_matriz_es_solo_de_admin`). Cada ruta proxeada lleva además su política de roles, y los únicos anónimos son `/`, `/health` y `/auth/login`, declarados con `AllowAnonymous()`. `/auth/login` lee el cuerpo a mano (no lo enlaza como parámetro) para que el enrutador no cree su endpoint interno de rechazo 415, que no es anónimo; así responde 415 `TIPO_DE_CONTENIDO_NO_SOPORTADO` y 400 `SOLICITUD_INVALIDA` del catálogo sin pasar por la `FallbackPolicy` (`Program.cs`). Tests: `AutenticacionPorDefectoTests`.
 
 ### 11.1 Endpoints propios
 
@@ -216,7 +215,7 @@ Si el cluster no tiene destinos sanos, YARP responde 503 y el gateway lo complet
 
 ## 13. Catálogo de errores
 
-Los errores que produce el propio gateway salen con `{ "codigo", "mensaje" }`. Los genéricos son los de [`../../REGLAS-MINIMAS.md`](../../REGLAS-MINIMAS.md) §2.2 (D2.1); `RespuestasDeError.PorStatus` (`MsApiGateway/Errores/RespuestasDeError.cs`) los asigna por status cuando la respuesta sale sin cuerpo.
+Los errores que produce el propio gateway salen con `{ "codigo", "mensaje" }`. Los genéricos son los del catálogo D2.1 (resumido en [`CLAUDE.md`](../CLAUDE.md)); `RespuestasDeError.PorStatus` (`MsApiGateway/Errores/RespuestasDeError.cs`) los asigna por status cuando la respuesta sale sin cuerpo.
 
 | Status | Código | Origen en el gateway |
 |---|---|---|
@@ -276,10 +275,10 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | S8 autenticación por defecto | `Program.cs` (`FallbackPolicy`, `AllowAnonymous`) | `AutenticacionPorDefectoTests` |
 | S2 / S6 JWT común | `Program.cs`, `Seguridad/JwtOptions.cs` | `ErroresTests.Sin_token_responde_401_NO_AUTENTICADO` |
 | S4 claim `paciente_id` | `Seguridad/EmisorDeTokens.cs` | `VinculoPacienteTests.El_admin_vincula_al_paciente_y_el_login_emite_paciente_id` |
-| S20 matriz de roles | `matriz-roles.json`, `ConstructorDeRutas.cs` | `MatrizDeRolesTests.Cada_fila_sin_token_responde_401`, `Cada_fila_con_un_rol_ajeno_responde_403` |
-| S26 varios roles | `Program.cs` (`RequireAssertion`) | `MatrizDeRolesTests.Un_token_con_varios_roles_responde_403_aunque_uno_sea_admin` |
-| S19 / D2.1 catálogo de errores | `Errores/RespuestasDeError.cs`, `ManejoDeExcepcionesMiddleware.cs` | `CatalogoDeErroresTests`, `ErroresTests` |
-| S27 `ID_INVALIDO`, 400 por inexistente, 200 con cuerpo | `Program.cs` (vínculo) | `VinculoPacienteTests.Vincular_con_un_id_mal_formado_o_vacio_responde_400_ID_INVALIDO` |
+| S3 matriz de roles | `matriz-roles.json`, `ConstructorDeRutas.cs` | `MatrizDeRolesTests.Cada_fila_sin_token_responde_401`, `Cada_fila_con_un_rol_ajeno_responde_403` |
+| S8 varios roles | `Program.cs` (`RequireAssertion`) | `MatrizDeRolesTests.Un_token_con_varios_roles_responde_403_aunque_uno_sea_admin` |
+| D2 / D2.1 catálogo de errores | `Errores/RespuestasDeError.cs`, `ManejoDeExcepcionesMiddleware.cs` | `CatalogoDeErroresTests`, `ErroresTests` |
+| D2 / A5 `ID_INVALIDO`, 400 por inexistente, 200 con cuerpo | `Program.cs` (vínculo) | `VinculoPacienteTests.Vincular_con_un_id_mal_formado_o_vacio_responde_400_ID_INVALIDO` |
 | Límite de tasa de login | `Program.cs` (`AddRateLimiter`) | `ErroresTests.Superar_el_limite_de_login_responde_429_DEMASIADAS_SOLICITUDES` |
 | H2 `/health` | `Salud/*.cs` | `SaludTests`, `AutenticacionPorDefectoTests.Los_endpoints_publicos_responden_sin_token` |
 | H1 registro en Consul | `ServiceDiscovery/RegistroGatewayEnConsul.cs` | (no verificado: sin test automatizado; se comprueba en la colección Postman) |
@@ -320,11 +319,11 @@ Compose solo de infraestructura: `docker network create nurtricenter_net` (una v
 
 | Decisión | Motivo |
 |---|---|
-| Rutas generadas desde `matriz-roles.json` (D3) | La matriz es configuración revisable, no código; una fila por ruta con métodos y roles |
+| Rutas generadas desde `matriz-roles.json` | La matriz es configuración revisable, no código; una fila por ruta con métodos y roles |
 | Ruta comodín solo `admin` por prefijo | Lo no declarado queda cerrado por defecto |
 | Destinos desde Consul en un `BackgroundService` con `InMemoryConfigProvider` | Un servicio caído sale del balanceo sin reiniciar; con varias réplicas YARP balancea |
-| Los errores sin cuerpo se completan, los que traen cuerpo se reenvían | El cliente ve un único formato sin que el gateway reescriba errores de negocio (S19) |
-| Un token con varios `rol` es 403 | Mismo criterio que los demás servicios (S26); nunca se toma el rol más alto |
+| Los errores sin cuerpo se completan, los que traen cuerpo se reenvían | El cliente ve un único formato sin que el gateway reescriba errores de negocio (D2) |
+| Un token con varios `rol` es 403 | Mismo criterio que los demás servicios (S8); nunca se toma el rol más alto |
 | Vínculo del paciente en memoria, fijable por configuración | Suficiente para la defensa; el claim `paciente_id` lo emite el gateway (S4) |
 | `/health` abre una conexión nueva al broker | El gateway no mantiene conexión de mensajería |
 | Usuarios demo en memoria, HS256 con secreto compartido | En producción vendrían de un Identity Provider |
@@ -339,7 +338,7 @@ Compose solo de infraestructura: `docker network create nurtricenter_net` (una v
 - Identity Provider real, persistencia de usuarios y vínculos, y renovación o revocación de tokens.
 - Lógica de negocio, eventos, Outbox, Inbox y base de datos propios.
 - Balanceo con políticas propias o reintentos más allá de YARP.
-- Arquitectura global del sistema: vive en [`../../ARQUITECTURA.md`](../../ARQUITECTURA.md).
+- Arquitectura global del sistema: este repositorio solo documenta el gateway y la infraestructura que levanta.
 
 ## 21. Integración del Módulo 5
 
@@ -348,8 +347,8 @@ Compose solo de infraestructura: `docker network create nurtricenter_net` (una v
 | Broker (`nurtricenter.events`, colas `<servicio>.eventos`, DLX/DLQ, M2–M3) | No aplica: no publica ni consume. Solo comprueba la conexión en `/health` |
 | Outbox / Inbox (M4–M5) | No aplica |
 | JWT (S2, S6) | Emite y valida con `Jwt:Secret/Issuer/Audience`; mismos valores que los seis servicios (`JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`); claim de rol `rol`, `NameClaimType=name`, `MapInboundClaims=false`; claim `paciente_id` (S4) |
-| Matriz de roles (S3, S20) | `matriz-roles.json`, 81 filas más ruta comodín solo admin |
+| Matriz de roles (S3) | `matriz-roles.json`, 81 filas más ruta comodín solo admin |
 | Consul (H1) | Se registra como `api-gateway` con health check `GET /health` cada 10 s (espera de 5 s) y baja automática tras 1 minuto en estado crítico; etiquetas `nurtricenter`, `gateway` |
 | `/health` (H2) | Comprueba Consul (líder elegido, 3 s de espera) y RabbitMQ (conexión, 3 s); cuerpo `{estado, componentes}`; 503 si alguno falla |
-| Errores (D2.1, S19, S27) | `RespuestasDeError`; 429 y 502–504 incluidos |
-| Reloj (S21) | No aplica: no hay lógica de fechas de negocio. El token usa `DateTime.UtcNow` para su expiración |
+| Errores (D2, D2.1, A5) | `RespuestasDeError`; 429 y 502–504 incluidos |
+| Reloj (D7) | No aplica: no hay lógica de fechas de negocio. El token usa `DateTime.UtcNow` para su expiración |

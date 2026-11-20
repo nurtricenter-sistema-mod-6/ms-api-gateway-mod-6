@@ -13,7 +13,7 @@ public static class Tokens
     public static string Para(FabricaGateway fabrica, string rol, Guid? pacienteId = null) =>
         ConRoles(fabrica, [rol], pacienteId);
 
-    /// <summary>Varios roles se serializan como un arreglo JSON en el claim "rol" (token malformado para S26).</summary>
+    /// <summary>Varios roles se serializan como un arreglo JSON en el claim "rol" (token malformado, S8).</summary>
     public static string ConRoles(FabricaGateway fabrica, string[] roles, Guid? pacienteId = null)
     {
         var jwt = fabrica.Services.GetRequiredService<IConfiguration>().GetSection("Jwt");

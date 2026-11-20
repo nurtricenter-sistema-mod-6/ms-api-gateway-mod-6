@@ -2,7 +2,7 @@ namespace MsApiGateway.Seguridad;
 
 /// <summary>
 /// Usuarios que pueden iniciar sesión en el Gateway y el vínculo de cada usuario con rol
-/// paciente con su paciente de BC1 (claim paciente_id, S4 / decisión D1).
+/// paciente con su paciente de BC1 (claim paciente_id, S4).
 /// </summary>
 public interface IRepositorioDeUsuarios
 {

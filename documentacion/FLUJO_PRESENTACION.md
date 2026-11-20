@@ -27,7 +27,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 - [ ] Consul (http://localhost:8500/ui) muestra 7 servicios en verde.
 - [ ] Corrida de ensayo: `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1`. Debe terminar en «todas las verificaciones pasaron».
 - [ ] **Esperar 1 minuto antes de la demo real**: el login tiene rate limiting (10 intentos por minuto) y el ensayo los consume.
-- [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, guest/guest), [`ARQUITECTURA.md`](../../ARQUITECTURA.md) de la raíz.
+- [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, guest/guest), [`docs/DESIGN.md`](../docs/DESIGN.md) del gateway.
 
 ---
 
@@ -42,7 +42,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 
 ## 2. Arquitectura (3 min)
 
-**Mostrar:** el diagrama de componentes de [`ARQUITECTURA.md`](../../ARQUITECTURA.md) §4 y la tabla de requerimientos de §2.
+**Mostrar:** el diagrama de componentes del sistema y la tabla de requerimientos de la defensa.
 
 **Decir:**
 1. **API Gateway (YARP).** Es la única puerta de entrada. Emite el JWT (`POST /auth/login`) y lo exige en todas las rutas.

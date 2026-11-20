@@ -6,8 +6,8 @@ using MsApiGateway.Tests.Infraestructura;
 
 namespace MsApiGateway.Tests;
 
-// S8 (INC-6): el Gateway exige autenticacion por defecto con una FallbackPolicy, igual que los
-// servicios; solo /, /health y /auth/login son anonimos de forma explicita.
+// S8: el Gateway exige autenticación por defecto con una FallbackPolicy, igual que los
+// servicios; solo /, /health y /auth/login son anónimos de forma explícita.
 public sealed class AutenticacionPorDefectoTests : IClassFixture<FabricaGateway>
 {
     private readonly FabricaGateway _fabrica;

@@ -6,7 +6,7 @@ using MsApiGateway.Tests.Infraestructura;
 
 namespace MsApiGateway.Tests;
 
-// S20 (D2, D3): el Gateway responde 401 sin token y 403 con un rol fuera de la fila, antes de
+// Matriz de roles: el Gateway responde 401 sin token y 403 con un rol fuera de la fila, antes de
 // reenviar; con un rol de la fila la solicitud llega al proxy (503 en el test: sin destino).
 public sealed class MatrizDeRolesTests : IClassFixture<FabricaGateway>
 {

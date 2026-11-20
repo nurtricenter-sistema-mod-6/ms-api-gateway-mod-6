@@ -5,7 +5,7 @@ using MsApiGateway.Tests.Infraestructura;
 
 namespace MsApiGateway.Tests;
 
-// S19 (D2): todo lo que responde el propio Gateway lleva {codigo, mensaje}; lo que responde un
+// D2: todo lo que responde el propio Gateway lleva {codigo, mensaje}; lo que responde un
 // servicio pasa sin tocar.
 public sealed class ErroresTests : IClassFixture<FabricaGateway>
 {
@@ -48,7 +48,7 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
     [Fact]
     public async Task Ruta_inexistente_responde_404_RECURSO_NO_ENCONTRADO()
     {
-        // Arrange: con token valido (sin token la FallbackPolicy responde antes 401, S8)
+        // Arrange: con token válido (sin token la FallbackPolicy responde antes 401, S8)
         var solicitud = _fabrica.Solicitud(HttpMethod.Get, "/no-existe", Tokens.Para(_fabrica, Roles.Admin));
 
         // Act
@@ -62,7 +62,7 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
     [Fact]
     public async Task Path_inexistente_bajo_un_prefijo_responde_403_ACCESO_DENEGADO_a_un_no_admin()
     {
-        // Arrange: INC-30, the prefix catch-all route is admin only, so a non-admin never reaches the 404
+        // Arrange: la ruta comodín del prefijo es solo admin, así que quien no es admin nunca llega al 404
         var solicitud = _fabrica.Solicitud(HttpMethod.Get, "/catering/no/existe", Tokens.Para(_fabrica, "paciente"));
 
         // Act

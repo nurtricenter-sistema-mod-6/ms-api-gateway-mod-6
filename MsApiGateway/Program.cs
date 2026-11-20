@@ -19,7 +19,7 @@ using IProxyConfigProvider = Yarp.ReverseProxy.Configuration.IProxyConfigProvide
 
 var builder = WebApplication.CreateBuilder(args);
 
-// S20 (D3): la matriz de roles por ruta se carga como configuración (sección MatrizRoles).
+// La matriz de roles por ruta se carga como configuración (sección MatrizRoles).
 builder.Configuration.AddJsonFile("matriz-roles.json", optional: false, reloadOnChange: false);
 
 // --- Service Discovery (Consul) ----------------------------------------------------------
@@ -28,10 +28,9 @@ builder.Services.AddSingleton<IConsulClient>(sp => new ConsulClient(c => c.Addre
 builder.Services.AddSingleton<IDescubrimientoDeServicios, DescubrimientoConsul>();
 
 // --- Seguridad: el Gateway emite y valida el JWT ---------------------------------------
-// POST /auth/login devuelve un token firmado (HS256) con el claim "rol" (y "paciente_id" para el
-// usuario paciente vinculado, S4). Cada ruta proxeada exige los roles de su fila en
-// matriz-roles.json (S20); sin token responde 401 y con otro rol 403, sin llegar al servicio.
-// Cada microservicio vuelve a validar el token, el rol y la pertenencia (S2-S4).
+// Cada ruta proxeada exige los roles de su fila en matriz-roles.json: sin token responde 401 y
+// con otro rol 403, sin llegar al servicio. Cada microservicio vuelve a validar el token, el rol
+// y la pertenencia (S2-S4).
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()
     ?? throw new InvalidOperationException("Falta la sección Jwt en appsettings.");
@@ -64,11 +63,11 @@ var matriz = builder.Configuration.GetSection("MatrizRoles").Get<List<FilaMatriz
     ?? throw new InvalidOperationException("Falta la sección MatrizRoles (matriz-roles.json).");
 
 // Una política por conjunto de roles de la matriz ("roles:admin,nutricionista", ...).
-// S26: un token lleva exactamente un "rol"; un arreglo (["paciente","admin"]) es un token
+// S8: un token lleva exactamente un "rol"; un arreglo (["paciente","admin"]) es un token
 // malformado y responde 403 como en los demás servicios, nunca se toma el rol más alto.
 builder.Services.AddAuthorization(options =>
 {
-    // S8 (INC-6): autenticacion por defecto; los endpoints publicos se declaran AllowAnonymous.
+    // S8: autenticación por defecto; los endpoints públicos se declaran AllowAnonymous.
     options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .Build();
@@ -94,17 +93,16 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
-// --- Salud (S8 / H2): Consul y RabbitMQ ----------------------------------------------------
+// --- Salud (H2): Consul y RabbitMQ --------------------------------------------------------
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
 builder.Services.AddHealthChecks()
     .AddCheck<ConsulHealthCheck>("consul")
     .AddCheck<RabbitMqHealthCheck>("broker");
 
 // --- Rutas y clusters de YARP --------------------------------------------------------
-// Las RUTAS salen de matriz-roles.json (una por fila) más una ruta comodín solo admin por
-// cada servicio de la sección "Servicios"; el prefijo se quita antes de reenviar. Los
-// DESTINOS de cada cluster se resuelven en tiempo real contra Consul mediante
-// ActualizadorDeDestinosBackgroundService.
+// Las rutas salen de matriz-roles.json (una por fila) más una ruta comodín solo admin por
+// servicio; los destinos de cada cluster los resuelve ActualizadorDeDestinosBackgroundService
+// contra Consul.
 var rutas = ConstructorDeRutas.Construir(servicios, matriz);
 
 var clustersIniciales = servicios
@@ -116,7 +114,7 @@ builder.Services.AddSingleton(proveedorDeConfiguracion);
 builder.Services.AddSingleton<IProxyConfigProvider>(proveedorDeConfiguracion);
 builder.Services.AddSingleton<IReadOnlyList<RouteConfig>>(rutas);
 builder.Services.AddSingleton<IReadOnlyList<ServicioDestino>>(servicios);
-// S19: lo que responde un servicio (con o sin cuerpo) se reenvía tal cual; status code pages
+// D2: lo que responde un servicio (con o sin cuerpo) se reenvía tal cual; status code pages
 // solo completa los errores que produce el propio Gateway.
 builder.Services.AddReverseProxy().AddTransforms(contexto => contexto.AddResponseTransform(transformacion =>
 {
@@ -131,10 +129,10 @@ builder.Services.AddHostedService<RegistroGatewayEnConsul>();
 
 var app = builder.Build();
 
-// S19: primero del pipeline, traduce excepciones a {codigo, mensaje}.
+// Primero del pipeline: traduce excepciones a {codigo, mensaje}.
 app.UseMiddleware<ManejoDeExcepcionesMiddleware>();
 
-// S19: los errores que el Gateway responde sin cuerpo (401, 403, 404, 429, 502/503 de YARP)
+// Los errores que el Gateway responde sin cuerpo (401, 403, 404, 429, 502/503 de YARP)
 // salen con {codigo, mensaje}. Una respuesta que ya trae cuerpo (la de un servicio) no se toca.
 app.UseStatusCodePages(async contexto =>
 {
@@ -148,8 +146,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-// Endpoint informativo para confirmar rápidamente, en la demo, que el Gateway está arriba
-// y cómo están repartidas las rutas entre los microservicios.
+// Endpoint informativo de la demo: el Gateway está arriba y cómo reparte las rutas.
 app.MapGet("/", (IReadOnlyList<ServicioDestino> destinos) => Results.Ok(new
 {
     servicio = "NurTricenter API Gateway",
@@ -160,14 +157,14 @@ app.MapGet("/", (IReadOnlyList<ServicioDestino> destinos) => Results.Ok(new
     rutas = destinos.Select(d => $"{d.Prefijo}/{{**ruta}} -> {d.Nombre} (resuelto vía Consul)"),
 })).AllowAnonymous();
 
-// Lo consulta Consul (Service Discovery): 503 si Consul o RabbitMQ no responden (S8 / H2).
+// H2: lo consulta Consul; 503 si Consul o RabbitMQ no responden.
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
     ResponseWriter = RespuestaSalud.EscribirAsync,
 }).AllowAnonymous();
 
-// El cuerpo se lee a mano (no se enlaza como parametro): asi el enrutador no crea su endpoint
-// interno de rechazo 415, que no es anonimo y la FallbackPolicy (S8) responderia 401.
+// El cuerpo se lee a mano (no se enlaza como parámetro): así el enrutador no crea su endpoint
+// interno de rechazo 415, que no es anónimo y la FallbackPolicy (S8) respondería 401.
 app.MapPost("/auth/login", async (HttpRequest request, EmisorDeTokens emisor, IRepositorioDeUsuarios usuarios) =>
 {
     if (!request.HasJsonContentType())
@@ -200,15 +197,15 @@ app.MapPost("/auth/login", async (HttpRequest request, EmisorDeTokens emisor, IR
     return Results.Ok(new { accessToken = token, tokenType = "Bearer", expiraEn, usuario = usuario.Usuario, rol = usuario.Rol, pacienteId });
 }).RequireRateLimiting("login").AllowAnonymous();
 
-// D1: el admin vincula el usuario paciente con su paciente de BC1 (en memoria). Desde el
-// siguiente login, su token lleva el claim paciente_id.
+// El admin vincula el usuario paciente con su paciente de BC1 (en memoria). Desde el
+// siguiente login, su token lleva el claim paciente_id (S4).
 app.MapPut("/auth/usuarios/{usuario}/paciente", (string usuario, SolicitudVinculoPaciente solicitud, IRepositorioDeUsuarios usuarios) =>
 {
-    // S27 (D2.1): un id mal formado o vacío es 400 ID_INVALIDO, igual que en los servicios.
+    // D2: un id mal formado o vacío es 400 ID_INVALIDO, igual que en los servicios.
     if (!Guid.TryParse(solicitud.PacienteId, out var pacienteId) || pacienteId == Guid.Empty)
         return RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "ID_INVALIDO", "El identificador 'pacienteId' no tiene un formato válido.");
 
-    // S27 (D2, A5): un recurso inexistente es 400, y el éxito es 200 con el vínculo resultante.
+    // D2, A5: un recurso inexistente es 400, y el éxito es 200 con el vínculo resultante.
     return usuarios.VincularPaciente(usuario, pacienteId) switch
     {
         ResultadoVinculo.UsuarioInexistente => RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "USUARIO_NO_ENCONTRADO", $"No existe el usuario '{usuario}'."),

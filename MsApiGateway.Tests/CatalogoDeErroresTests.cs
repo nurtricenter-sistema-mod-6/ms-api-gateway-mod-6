@@ -5,8 +5,8 @@ using MsApiGateway.Tests.Infraestructura;
 
 namespace MsApiGateway.Tests;
 
-// S27 (D2.1): los errores genéricos del Gateway usan exactamente el código y el mensaje del
-// catálogo de REGLAS-MINIMAS.md §2.2, idénticos a los de los seis servicios.
+// D2.1: los errores genéricos del Gateway usan exactamente el código y el mensaje del
+// catálogo genérico de errores, idénticos a los de los seis servicios.
 public sealed class CatalogoDeErroresTests : IClassFixture<FabricaGateway>
 {
     private readonly HttpClient _cliente;

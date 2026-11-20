@@ -1,5 +1,5 @@
 {
-  "_comentario": "S20: matriz de roles del Gateway, copiada del código de cada servicio (G3). Una fila = una ruta YARP con sus métodos y roles. Lo que no figura aquí cae en la ruta comodín del prefijo, solo admin (D2). Los servicios vuelven a validar rol y pertenencia (S2-S4).",
+  "_comentario": "Matriz de roles del Gateway, copiada del código de cada servicio (G3). Una fila = una ruta YARP con sus métodos y roles. Lo que no figura aquí cae en la ruta comodín del prefijo, solo admin (D2). Los servicios vuelven a validar rol y pertenencia (S2-S4).",
   "MatrizRoles": [
     { "Ruta": "/pacientes/api/pacientes", "Metodos": [ "GET", "POST" ], "Roles": [ "admin", "nutricionista" ] },
     { "Ruta": "/pacientes/api/pacientes/{id}", "Metodos": [ "GET" ], "Roles": [ "admin", "nutricionista", "paciente" ] },

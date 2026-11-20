@@ -4,7 +4,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace MsApiGateway.Salud;
 
 /// <summary>
-/// S8 (H2, D10): sin Consul el Gateway no puede resolver destinos. Está sano si Consul responde
+/// H2: sin Consul el Gateway no puede resolver destinos. Está sano si Consul responde
 /// y tiene un líder elegido.
 /// </summary>
 public sealed class ConsulHealthCheck : IHealthCheck

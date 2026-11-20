@@ -1,4 +1,4 @@
-﻿# Sonda cruzada del estándar de respuestas (T33, S26/S27) contra el sistema levantado.
+﻿# Sonda cruzada del estándar de respuestas (D2, D2.1, A5) contra el sistema levantado.
 #
 # Envía, a través del Gateway, las mismas entradas inválidas a los seis servicios y comprueba
 # que todos respondan igual: 400 ID_INVALIDO para un id mal formado, 400 <ENTIDAD>_NO_ENCONTRADO

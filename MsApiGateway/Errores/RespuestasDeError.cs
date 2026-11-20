@@ -3,12 +3,12 @@ using System.Text.Json;
 namespace MsApiGateway.Errores;
 
 /// <summary>
-/// S19 (D2): cuerpo único de error {codigo, mensaje} para todo lo que responde el propio
+/// D2: cuerpo único de error {codigo, mensaje} para todo lo que responde el propio
 /// Gateway. Las respuestas que vienen de un servicio se reenvían sin tocar.
 /// </summary>
 public static class RespuestasDeError
 {
-    // S27 (D2.1): mensajes del catálogo de REGLAS-MINIMAS.md §2.2, idénticos en los seis servicios.
+    // D2.1: mensajes del catálogo genérico de errores, idénticos en los seis servicios.
     public const string MensajeErrorInterno = "Ocurrió un error interno. Intente nuevamente o contacte al administrador.";
 
     public const string MensajeServicioNoDisponible = "El servicio no está disponible en este momento. Intente nuevamente en unos segundos.";

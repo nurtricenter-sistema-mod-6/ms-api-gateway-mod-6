@@ -6,9 +6,9 @@ using RouteMatch = Yarp.ReverseProxy.Configuration.RouteMatch;
 namespace MsApiGateway.Enrutamiento;
 
 /// <summary>
-/// S20 (D2, D3): convierte matriz-roles.json en rutas YARP. Cada fila es una ruta con sus
-/// métodos y la política de su conjunto de roles; cada servicio conserva además una ruta
-/// comodín de menor prioridad, solo admin, para lo que la matriz no declara.
+/// Convierte matriz-roles.json en rutas YARP. Cada fila es una ruta con sus métodos y la
+/// política de su conjunto de roles; cada servicio conserva además una ruta comodín de menor
+/// prioridad, solo admin, para lo que la matriz no declara.
 /// </summary>
 public static class ConstructorDeRutas
 {

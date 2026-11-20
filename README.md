@@ -2,9 +2,8 @@
 
 API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del proyecto **NurTricenter** (Diplomado de Arquitectura de Microservicios) y de la defensa final del Módulo 5. Este repo también contiene la infraestructura compartida (Consul y RabbitMQ) y el compose que levanta el sistema completo.
 
-- **Arquitectura completa del sistema:** [`ARQUITECTURA.md`](../ARQUITECTURA.md) (raíz); catálogo de eventos en [`ESTADO-IMPLEMENTACION.md` §5](../ESTADO-IMPLEMENTACION.md)
 - **Diseño del gateway:** [`docs/DESIGN.md`](docs/DESIGN.md)
-- **Evidencia de R1–R6:** [`odd/evidencia-defensa.md`](../odd/evidencia-defensa.md)
+- **Guía de trabajo y reglas comunes:** [`CLAUDE.md`](CLAUDE.md)
 - **Guion de la presentación:** [`documentacion/FLUJO_PRESENTACION.md`](documentacion/FLUJO_PRESENTACION.md)
 
 ## Qué hace
@@ -13,7 +12,7 @@ API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del
 - **Service Discovery.** Un `BackgroundService` consulta a Consul cada 10 s qué instancias de cada servicio están sanas y actualiza YARP en caliente. Con varias réplicas, balancea entre ellas. El Gateway también se registra en Consul (`api-gateway`).
 - **Seguridad.**
   - `POST /auth/login` emite un JWT HS256 con el rol en el claim `rol` (y `paciente_id` para el usuario paciente vinculado), con el issuer y la audience de `Jwt__Issuer` / `Jwt__Audience`.
-  - Cada ruta proxeada exige los roles de su fila en la matriz (ver [Matriz de roles](#matriz-de-roles-s20)). Sin token responde **401**, con otro rol **403**, sin llegar al servicio.
+  - Cada ruta proxeada exige los roles de su fila en la matriz (ver [Matriz de roles](#matriz-de-roles)). Sin token responde **401**, con otro rol **403**, sin llegar al servicio.
   - Cada microservicio vuelve a validar el token, el rol y la pertenencia (claim `paciente_id`).
 - **Rate limiting.** 10 intentos de login por minuto y por IP, y 300 peticiones por minuto y por IP en las rutas (`LimitesDeTasa:{Login|General}:Permitidas`).
 - **`GET /health`** comprueba Consul y RabbitMQ (ver [Salud](#salud-health)) y **`GET /`** muestra el mapa de rutas.
@@ -37,7 +36,7 @@ Usuarios demo:
 | `cocina` | `cocina123` |
 | `repartidor` | `repartidor123` |
 
-## Matriz de roles (S20)
+## Matriz de roles
 
 La fuente es [`MsApiGateway/matriz-roles.json`](MsApiGateway/matriz-roles.json), copiada del código de cada servicio (los atributos `[Authorize]` de los controladores .NET y las dependencias `proteger(...)` de los routers de Python). Cada fila se convierte en una ruta YARP con sus métodos y la política de sus roles. Lo que no figura en la matriz cae en la ruta comodín del prefijo, **solo admin** (incluye el `/health` de cada servicio). Un test (`MatrizDeRolesTests`) recorre todas las filas: sin token 401, rol ajeno 403, rol permitido llega al proxy.
 
@@ -82,9 +81,9 @@ Con rol `paciente`, los servicios comprueban que el recurso sea suyo comparándo
 - **Por configuración:** `Seguridad:Usuarios:paciente:PacienteId` (variable `Seguridad__Usuarios__paciente__PacienteId`; en el compose, `PACIENTE_DEMO_ID`). Un valor que no es un GUID válido impide arrancar el Gateway.
 - **En caliente (demo):** el admin llama a `PUT /auth/usuarios/{usuario}/paciente` con `{"pacienteId": "<guid>"}`. Responde 200 con `{usuario, rol, pacienteId}`; 400 `ID_INVALIDO` si el id no es un GUID o es vacío; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_PACIENTE`; 401/403 si no es admin. El vínculo vive en memoria (se pierde al reiniciar) y se aplica desde el siguiente login.
 
-## Errores (S19)
+## Errores
 
-Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."}`, con el código y el mensaje del catálogo D2.1 de `REGLAS-MINIMAS.md` §2.2 (S27), y todo éxito es 200 con cuerpo JSON en camelCase. Lo que responde un servicio se reenvía tal cual, con o sin cuerpo.
+Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."}`, con el código y el mensaje del catálogo genérico D2.1 (D2), y todo éxito es 200 con cuerpo JSON en camelCase (A5). Lo que responde un servicio se reenvía tal cual, con o sin cuerpo.
 
 | Caso | HTTP | `codigo` |
 |---|---|---|
@@ -92,9 +91,9 @@ Todo lo que responde el propio Gateway lleva `{"codigo": "...", "mensaje": "..."
 | Sin token o token inválido | 401 | `NO_AUTENTICADO` |
 | Usuario o contraseña incorrectos | 401 | `CREDENCIALES_INVALIDAS` |
 | Rol fuera de la matriz | 403 | `ACCESO_DENEGADO` |
-| Token con más de un `rol` (arreglo JSON, S26) | 403 | `ACCESO_DENEGADO` |
+| Token con más de un `rol` (arreglo JSON, S8) | 403 | `ACCESO_DENEGADO` |
 | Ruta inexistente en el Gateway (fuera de los prefijos) | 404 | `RECURSO_NO_ENCONTRADO` |
-| Path o método no declarado bajo un prefijo, rol distinto de admin (INC-30) | 403 | `ACCESO_DENEGADO` |
+| Path o método no declarado bajo un prefijo, rol distinto de admin | 403 | `ACCESO_DENEGADO` |
 | Cuerpo demasiado grande | 413 | `SOLICITUD_DEMASIADO_GRANDE` |
 | Content-Type no soportado | 415 | `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
 | Límite de solicitudes superado | 429 | `DEMASIADAS_SOLICITUDES` |
@@ -159,7 +158,7 @@ El script recorre por el Gateway el flujo completo:
 
 En cada paso verifica que el evento correspondiente llegó por RabbitMQ al servicio que debía reaccionar. También comprueba los 401 y 403 de seguridad (incluido un 403 de la matriz del Gateway) y el registro de los 7 servicios en Consul.
 
-Sonda cruzada del estándar de respuestas (T33, S26/S27): envía las mismas entradas inválidas a los seis servicios y al Gateway. Comprueba que un id mal formado dé 400 `ID_INVALIDO`, un id inexistente 400 `*_NO_ENCONTRADO`, un recurso ajeno 403 `ACCESO_DENEGADO`, un cuerpo ilegible 400 `SOLICITUD_INVALIDA`, un Content-Type no soportado 415 y un path inexistente 404, siempre con `{codigo, mensaje}` y sin ningún 5xx. Imprime solo los casos que fallan:
+Sonda cruzada del estándar de respuestas (D2, D2.1, A5): envía las mismas entradas inválidas a los seis servicios y al Gateway. Comprueba que un id mal formado dé 400 `ID_INVALIDO`, un id inexistente 400 `*_NO_ENCONTRADO`, un recurso ajeno 403 `ACCESO_DENEGADO`, un cuerpo ilegible 400 `SOLICITUD_INVALIDA`, un Content-Type no soportado 415 y un path inexistente 404, siempre con `{codigo, mensaje}` y sin ningún 5xx. Imprime solo los casos que fallan:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1

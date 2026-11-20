@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace MsApiGateway.Seguridad;
 
 /// <summary>
-/// Catálogo de usuarios demo con los vínculos usuario → paciente en memoria (D1).
+/// Catálogo de usuarios demo con los vínculos usuario → paciente en memoria.
 /// El vínculo inicial sale de la configuración (Seguridad:Usuarios:&lt;usuario&gt;:PacienteId,
 /// variable de entorno Seguridad__Usuarios__paciente__PacienteId) y el admin puede cambiarlo
 /// en caliente con PUT /auth/usuarios/{usuario}/paciente. Se pierde al reiniciar el Gateway.

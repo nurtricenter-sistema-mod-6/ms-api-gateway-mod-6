@@ -14,7 +14,7 @@ public sealed class RabbitMqOptions
 }
 
 /// <summary>
-/// S8 (H2, D10): el broker está sano si se puede abrir (y cerrar) una conexión.
+/// H2: el broker está sano si se puede abrir (y cerrar) una conexión.
 /// El Gateway no publica ni consume eventos: no mantiene una conexión abierta.
 /// </summary>
 public sealed class RabbitMqHealthCheck : IHealthCheck

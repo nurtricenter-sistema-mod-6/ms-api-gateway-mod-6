@@ -17,7 +17,7 @@ public sealed class EmisorDeTokens
     public EmisorDeTokens(IOptions<JwtOptions> opciones) => _opciones = opciones.Value;
 
     /// <param name="pacienteId">
-    /// S4 (D1): paciente vinculado al usuario. Solo viaja como claim "paciente_id" cuando el rol
+    /// S4: paciente vinculado al usuario. Solo viaja como claim "paciente_id" cuando el rol
     /// es paciente; sin vínculo no hay claim y los servicios responden 403 a sus recursos.
     /// </param>
     public (string Token, DateTime ExpiraEn) Emitir(UsuariosDemo.UsuarioDemo usuario, Guid? pacienteId = null)

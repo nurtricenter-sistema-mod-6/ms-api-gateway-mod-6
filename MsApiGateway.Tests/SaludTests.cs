@@ -5,7 +5,7 @@ using MsApiGateway.Tests.Infraestructura;
 
 namespace MsApiGateway.Tests;
 
-// S8 (H2, D10, INC-7): /health del Gateway comprueba Consul y RabbitMQ con el formato unico de H2
+// H2: /health del Gateway comprueba Consul y RabbitMQ con el formato único
 // (DISPONIBLE / NO_DISPONIBLE, componentes consul y broker, sin descripciones); si uno falla
 // responde 503 para que Consul deje de considerarlo sano.
 public sealed class SaludTests

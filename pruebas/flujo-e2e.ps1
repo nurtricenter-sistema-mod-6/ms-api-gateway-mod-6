@@ -92,7 +92,7 @@ Ok "Login de admin, nutricionista, paciente, cocina y repartidor"
 $r = Invocar POST "/contratos/api/servicios" $paciente @{ tipo = "EVALUACION"; nombre = "x"; precio = 1; moneda = "BOB" }
 if ($r.Status -eq 403) { Ok "Rol paciente creando catálogo -> 403" } else { Falla "Rol paciente creando catálogo devolvió $($r.Status)" }
 
-# S20: la matriz de roles del Gateway corta antes de llegar al servicio, con {codigo, mensaje} (S19).
+# La matriz de roles del Gateway corta antes de llegar al servicio, con {codigo, mensaje} (D2).
 $r = Invocar GET "/contratos/api/contratos" $cocina $null
 $codigoError = $null
 if ($r.Body -is [string]) { try { $codigoError = ($r.Body | ConvertFrom-Json).codigo } catch { } }
@@ -151,7 +151,7 @@ $planId = $r.Body.id
 Ok "Plan creado: $planId"
 
 # ----------------------------------------------------------------------------------------
-Escribir-Paso "5. Saga de catering (S22): servicio.contratado -> calendario.creado -> contrato confirmado"
+Escribir-Paso "5. Saga de catering: servicio.contratado -> calendario.creado -> contrato confirmado"
 $contratoCatering = Esperar-Hasta "ms-contratos recibió plan_nutricional.creado (contrata CATERING)" {
     $c = Invocar POST "/contratos/api/contratos" $admin @{ pacienteId = $pacienteId; tipoServicio = "CATERING" }
     if ($c.Status -eq 200) { $c.Body }
@@ -232,7 +232,7 @@ $entregaConfirmada = Esperar-Hasta "ms-pacientes recibió entrega.confirmada (in
     if ($c.Status -eq 200) { @($c.Body) | Where-Object { $_.routingKey -eq "entrega.confirmada" -and $_.payload.paqueteId -eq $paqueteId } | Select-Object -First 1 }
 }
 
-# S1/S25: la evidencia vive en la base de logística y solo se sirve con token.
+# S5: la evidencia vive en la base de logística y solo se sirve con token.
 $urlEvidencia = $entregaConfirmada.payload.constancia.urlEvidencia
 if ($urlEvidencia) {
     $r = Invocar GET "/logistica$urlEvidencia" $null $null
@@ -251,7 +251,7 @@ $pacienteSinCatering = Id $r.Body
 Esperar-Hasta "ms-contratos conoce al segundo paciente" {
     (Invocar POST "/contratos/api/contratos" $admin @{ pacienteId = $pacienteSinCatering; tipoServicio = "EVALUACION"; fechaInicio = $hoy }).Status -eq 200
 } | Out-Null
-# Desde P8c (S27) la evaluación exige antes la consulta inicial (409 CONSULTA_INICIAL_REQUERIDA).
+# La evaluación exige antes la consulta inicial (409 CONSULTA_INICIAL_REQUERIDA).
 $r = Invocar POST "/pacientes/api/pacientes/$pacienteSinCatering/consulta-inicial" $nutri @{
     fecha = $hoy; peso = 72; altura = 1.75; habitosAlimenticios = "Come fuera de casa"; antecedentesClinicos = "Ninguno"; necesidadesEspecificas = "Bajar de peso"
 }

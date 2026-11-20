@@ -1,7 +1,7 @@
 namespace MsApiGateway.Errores;
 
 /// <summary>
-/// S19: primero del pipeline. Una solicitud mal formada (BadHttpRequestException) es 400; cualquier
+/// Primero del pipeline (D2). Una solicitud mal formada (BadHttpRequestException) es 400; cualquier
 /// otra excepción es un bug del Gateway: 500 ERROR_INTERNO con mensaje fijo, sin detalles.
 /// </summary>
 public sealed class ManejoDeExcepcionesMiddleware

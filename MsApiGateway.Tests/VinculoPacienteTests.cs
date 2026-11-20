@@ -5,7 +5,7 @@ using MsApiGateway.Tests.Infraestructura;
 
 namespace MsApiGateway.Tests;
 
-// D1 / S4: el usuario paciente lleva el claim paciente_id solo cuando está vinculado; el admin
+// S4: el usuario paciente lleva el claim paciente_id solo cuando está vinculado; el admin
 // lo vincula en memoria con PUT /auth/usuarios/{usuario}/paciente o por configuración.
 public sealed class VinculoPacienteTests
 {

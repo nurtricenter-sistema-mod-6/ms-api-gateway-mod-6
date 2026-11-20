@@ -48,7 +48,7 @@ services:
       Jwt__Secret: ${JWT_SECRET:-nurtricenter-secreto-compartido-2026}
       Jwt__Issuer: ${JWT_ISSUER:-nurtricenter-gateway}
       Jwt__Audience: ${JWT_AUDIENCE:-nurtricenter-api}
-      # /health comprueba Consul y RabbitMQ (S8 / H2).
+      # /health comprueba Consul y RabbitMQ (H2).
       RabbitMq__HostName: rabbitmq
       RabbitMq__UserName: ${RABBITMQ_USER:-guest}
       RabbitMq__Password: ${RABBITMQ_PASSWORD:-guest}

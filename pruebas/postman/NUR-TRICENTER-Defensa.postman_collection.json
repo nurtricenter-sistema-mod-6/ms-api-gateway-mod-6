@@ -2284,7 +2284,7 @@
                 "auth": {
                   "type": "noauth"
                 },
-                "description": "Desde P8c (S27) ms-pacientes exige la consulta inicial antes de una evaluación (409 `CONSULTA_INICIAL_REQUERIDA`)."
+                "description": "ms-pacientes exige la consulta inicial antes de una evaluación (409 `CONSULTA_INICIAL_REQUERIDA`)."
               },
               "event": [
                 {
@@ -2420,7 +2420,7 @@
     },
     {
       "name": "03 · Extra: el paciente modifica su calendario (Luis)",
-      "description": "Opcional, después del paso 5. El **rol paciente** cambia la dirección de un día y marca un día sin entrega (con al menos 2 días de anticipación, HU-26/27/28). Catering publica `direccion_entrega.cambiada` y `dia_sin_entrega.marcado`, que consume Producción para sus etiquetas.\n\nDesde P4 el paciente solo modifica su propio calendario (S4, claim `paciente_id`): el primer paso vincula el usuario `paciente` con el paciente del flujo. Una regla de negocio incumplida responde 400 con `{codigo, mensaje}` (S19), ya no 422.",
+      "description": "Opcional, después del paso 5. El **rol paciente** cambia la dirección de un día y marca un día sin entrega (con al menos 2 días de anticipación, HU-26/27/28). Catering publica `direccion_entrega.cambiada` y `dia_sin_entrega.marcado`, que consume Producción para sus etiquetas.\n\nEl paciente solo modifica su propio calendario (S4, claim `paciente_id`): el primer paso vincula el usuario `paciente` con el paciente del flujo. Una regla de negocio incumplida responde 400 con `{codigo, mensaje}` (D2).",
       "item": [
         {
           "name": "Vincular el usuario 'paciente' con el paciente del flujo (admin) → 200",
@@ -2602,7 +2602,7 @@
                   "pm.test('Responde 400', function () {",
                   "    pm.response.to.have.status(400);",
                   "});",
-                  "pm.test('Cuerpo {codigo, mensaje} (S19)', function () {",
+                  "pm.test('Cuerpo {codigo, mensaje} (D2)', function () {",
                   "    const cuerpo = pm.response.json();",
                   "    pm.expect(cuerpo.codigo).to.be.a('string');",
                   "    pm.expect(cuerpo.mensaje).to.be.a('string');",

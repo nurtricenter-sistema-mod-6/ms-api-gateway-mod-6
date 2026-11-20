@@ -3,7 +3,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace MsApiGateway.Salud;
 
-// S8 (H2, INC-7): cuerpo JSON de /health con el formato unico de los servicios: 200 o 503,
+// H2: cuerpo JSON de /health con el formato único de los servicios: 200 o 503,
 // DISPONIBLE / NO_DISPONIBLE, sin descripciones ni excepciones. Unhealthy responde 503 (por
 // defecto de MapHealthChecks) y Consul deja de considerar sano al Gateway.
 public static class RespuestaSalud
