@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -70,16 +71,58 @@ public sealed class FabricaGateway : WebApplicationFactory<Program>
     }
 }
 
+/// <summary>
+/// Consul en memoria. <see cref="Destinos"/> fija una instancia por servicio e
+/// <see cref="Instancias"/>, varias; el test puede cambiarlas con el Gateway ya arrancado.
+/// </summary>
 public sealed class DescubrimientoFalso : IDescubrimientoDeServicios
 {
-    public Dictionary<string, string> Destinos { get; } = new();
+    public ConcurrentDictionary<string, string> Destinos { get; } = new();
+    public ConcurrentDictionary<string, string[]> Instancias { get; } = new();
 
-    public Task<IReadOnlyDictionary<string, string>> ObtenerDestinosSaludablesAsync(string nombreServicio, CancellationToken cancellationToken)
+    public IReadOnlyDictionary<string, string> Saludables(string nombreServicio)
     {
-        IReadOnlyDictionary<string, string> resultado = Destinos.TryGetValue(nombreServicio, out var direccion)
-            ? new Dictionary<string, string> { [$"{nombreServicio}-1"] = direccion }
-            : new Dictionary<string, string>();
-        return Task.FromResult(resultado);
+        var resultado = new Dictionary<string, string>();
+        if (Destinos.TryGetValue(nombreServicio, out var direccion))
+            resultado[$"{nombreServicio}-1"] = direccion;
+        if (Instancias.TryGetValue(nombreServicio, out var direcciones))
+            for (var i = 0; i < direcciones.Length; i++)
+                resultado[$"{nombreServicio}-{i + 1}"] = direcciones[i];
+        return resultado;
+    }
+
+    /// <summary>Lo que tarda en vencer una consulta sin cambios (en Consul, hasta 55 s).</summary>
+    public TimeSpan EsperaMaxima { get; set; } = TimeSpan.FromMilliseconds(200);
+
+    private readonly Dictionary<string, (ulong Indice, IReadOnlyDictionary<string, string> Destinos)> _estados = new();
+
+    // Como Consul: el índice sube cada vez que cambia el conjunto de instancias sanas.
+    private (ulong Indice, IReadOnlyDictionary<string, string> Destinos) Estado(string nombreServicio)
+    {
+        lock (_estados)
+        {
+            var actuales = Saludables(nombreServicio);
+            if (_estados.TryGetValue(nombreServicio, out var estado)
+                && estado.Destinos.Count == actuales.Count
+                && estado.Destinos.All(par => actuales.TryGetValue(par.Key, out var direccion) && direccion == par.Value))
+                return estado;
+
+            var nuevo = (estado.Indice + 1, actuales);
+            _estados[nombreServicio] = nuevo;
+            return nuevo;
+        }
+    }
+
+    public async Task<DestinosSaludables> EsperarCambioAsync(string nombreServicio, ulong indiceConocido, CancellationToken cancellationToken)
+    {
+        var limite = DateTime.UtcNow + EsperaMaxima;
+        while (true)
+        {
+            var (indice, destinos) = Estado(nombreServicio);
+            if (indice != indiceConocido || DateTime.UtcNow >= limite)
+                return new DestinosSaludables(indice, destinos);
+            await Task.Delay(20, cancellationToken);
+        }
     }
 }
 

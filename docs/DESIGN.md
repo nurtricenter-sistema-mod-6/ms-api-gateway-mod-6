@@ -201,9 +201,9 @@ sequenceDiagram
   participant G as Gateway
   participant K as Consul
   participant S as Servicio
-  loop cada IntervaloSegundos
-    G->>K: instancias sanas de cada servicio
-    K-->>G: id → URL
+  loop por servicio, consulta bloqueante
+    G->>K: instancias sanas (index, wait 55 s)
+    K-->>G: id → URL, en cuanto cambian (o al vencer la espera)
   end
   C->>G: GET /pacientes/api/pacientes/{id} + Bearer
   G->>G: valida JWT, política de roles, límite general
@@ -213,6 +213,23 @@ sequenceDiagram
 ```
 
 Si el cluster no tiene destinos sanos, YARP responde 503 y el gateway lo completa con `SERVICIO_NO_DISPONIBLE`.
+
+**Ventana de destinos obsoletos (R-12).** Tres capas la acotan:
+
+| Capa | Qué hace | Efecto |
+|---|---|---|
+| Consulta bloqueante a Consul | `ActualizadorDeDestinosBackgroundService` corre, por servicio, `Health.Service(..., passingOnly, index, wait = 55 s)`: Consul responde en cuanto cambia el estado. YARP se reconfigura solo si cambia el conjunto de destinos | Un servicio que se apaga (y se da de baja) sale del balanceo de inmediato |
+| Check de Consul de 5 s (3 s de espera) en los seis servicios | Consul marca crítica una instancia caída en ≤ 8 s | Una caída sin baja sale del balanceo en ≤ ~8 s |
+| Health check pasivo de YARP (`TransportFailureRate`, `ServiceDiscovery:ChequeoPasivo`) | Con ≥ 3 solicitudes en 30 s y ≥ 50 % de fallos de transporte, el destino sale del balanceo durante 30 s | Con réplicas, una instancia caída deja de recibir tráfico tras unos pocos fallos, sin esperar a Consul |
+
+Límites: con una sola instancia, el chequeo pasivo no cambia nada (YARP la sigue usando por su política *HealthyOrPanic*), y una solicitud en curso cuando el servicio cae recibe 502 `SERVICIO_NO_DISPONIBLE`, porque YARP no reintenta. Si Consul no responde, el gateway vacía los destinos de ese servicio y reintenta cada `IntervaloSegundos` (R-1, pendiente). Tests: `DescubrimientoTests`.
+
+Medición real (2026-12-12): Consul del compose, gateway en el host y una instancia de prueba con el check de cada versión, contando el tiempo hasta que el gateway pasa de 502 a 503:
+
+| Caso | Antes (sondeo de 10 s, check de 10 s) | Ahora |
+|---|---|---|
+| Caída sin baja en Consul | 9,8 a 10,1 s (peor caso teórico, unos 25 s) | 3,8 a 5,1 s |
+| Apagado ordenado (baja en Consul) | 9,9 a 10,0 s | 0,2 a 0,3 s, sin ningún 502 |
 
 ## 13. Catálogo de errores
 
@@ -299,7 +316,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` | Broker y health check |
 | `PACIENTE_DEMO_ID` | vacío | Vínculo inicial del usuario `paciente` |
 
-Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://localhost:8500`), `ServiceDiscovery:IntervaloSegundos` (10), `ServiceDiscovery:Registro:{Habilitado,Nombre,Host,Puerto}` (deshabilitado por defecto; el compose lo activa), `RabbitMq:*`, `LimitesDeTasa:*`.
+Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://localhost:8500`), `ServiceDiscovery:IntervaloSegundos` (10, espera antes de reintentar si Consul no responde), `ServiceDiscovery:ChequeoPasivo:{VentanaSegundos,MinimoDeSolicitudes,TasaDeFallos,ReactivacionSegundos}` (30, 3, 0.5, 30; R-12), `ServiceDiscovery:Registro:{Habilitado,Nombre,Host,Puerto}` (deshabilitado por defecto; el compose lo activa), `RabbitMq:*`, `LimitesDeTasa:*`.
 
 **Docker Compose**
 

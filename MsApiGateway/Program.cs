@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Consul;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
+using Yarp.ReverseProxy.Health;
 using Yarp.ReverseProxy.Transforms;
 using Microsoft.IdentityModel.Tokens;
 using MsApiGateway.Configuracion;
@@ -105,8 +106,19 @@ builder.Services.AddHealthChecks()
 // contra Consul.
 var rutas = ConstructorDeRutas.Construir(servicios, matriz);
 
+// R-12: health check pasivo en cada cluster; los umbrales de la política TransportFailureRate
+// salen de ServiceDiscovery:ChequeoPasivo.
+var chequeoPasivo = builder.Configuration.GetSection("ServiceDiscovery:ChequeoPasivo").Get<ChequeoPasivo>() ?? new ChequeoPasivo();
+builder.Services.AddSingleton(chequeoPasivo);
+builder.Services.Configure<TransportFailureRateHealthPolicyOptions>(opciones =>
+{
+    opciones.DetectionWindowSize = TimeSpan.FromSeconds(chequeoPasivo.VentanaSegundos);
+    opciones.MinimalTotalCountThreshold = chequeoPasivo.MinimoDeSolicitudes;
+    opciones.DefaultFailureRateLimit = chequeoPasivo.TasaDeFallos;
+});
+
 var clustersIniciales = servicios
-    .Select(s => new ClusterConfig { ClusterId = s.ClusterId, Destinations = new Dictionary<string, DestinationConfig>() })
+    .Select(s => chequeoPasivo.Cluster(s.ClusterId, new Dictionary<string, string>()))
     .ToList();
 
 var proveedorDeConfiguracion = new InMemoryConfigProvider(rutas, clustersIniciales);

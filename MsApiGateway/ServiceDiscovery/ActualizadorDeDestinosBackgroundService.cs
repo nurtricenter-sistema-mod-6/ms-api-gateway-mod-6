@@ -1,33 +1,37 @@
 using MsApiGateway.Configuracion;
 using RouteConfig = Yarp.ReverseProxy.Configuration.RouteConfig;
-using ClusterConfig = Yarp.ReverseProxy.Configuration.ClusterConfig;
-using DestinationConfig = Yarp.ReverseProxy.Configuration.DestinationConfig;
 using InMemoryConfigProvider = Yarp.ReverseProxy.Configuration.InMemoryConfigProvider;
 
 namespace MsApiGateway.ServiceDiscovery;
 
 /// <summary>
-/// Consulta periódicamente el Service Discovery (Consul) para saber qué instancias de cada
-/// microservicio de la sección "Servicios" están saludables en este momento, y actualiza en
-/// caliente los destinos de cada cluster de YARP mediante InMemoryConfigProvider.Update().
-/// Si un servicio se cae, su health check en Consul empieza a fallar, deja de aparecer en la
-/// consulta y el Gateway deja de enviarle tráfico — sin reiniciar nada ni tocar
-/// configuración estática. Con varias réplicas sanas, YARP balancea entre ellas.
+/// Mantiene los destinos de cada cluster de YARP iguales a las instancias sanas que Consul conoce.
+/// Por cada microservicio de la sección "Servicios" corre una consulta bloqueante (R-12): Consul
+/// responde en cuanto cambia el estado del servicio, así que una instancia que se da de baja o
+/// pasa a crítica sale del balanceo sin esperar un intervalo de sondeo. La configuración de YARP
+/// se reconstruye solo si cambia el conjunto de destinos, lo que además conserva el estado de
+/// salud pasivo que YARP lleva por destino.
 /// </summary>
 public sealed class ActualizadorDeDestinosBackgroundService : BackgroundService
 {
+    private static readonly IReadOnlyDictionary<string, string> SinDestinos = new Dictionary<string, string>();
+
     private readonly IDescubrimientoDeServicios _descubrimiento;
     private readonly InMemoryConfigProvider _configProvider;
     private readonly IReadOnlyList<RouteConfig> _rutas;
     private readonly IReadOnlyList<ServicioDestino> _servicios;
-    private readonly TimeSpan _intervalo;
+    private readonly ChequeoPasivo _chequeoPasivo;
+    private readonly TimeSpan _esperaTrasError;
     private readonly ILogger<ActualizadorDeDestinosBackgroundService> _logger;
+    private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _destinosPorCluster = new();
+    private readonly object _candado = new();
 
     public ActualizadorDeDestinosBackgroundService(
         IDescubrimientoDeServicios descubrimiento,
         InMemoryConfigProvider configProvider,
         IReadOnlyList<RouteConfig> rutas,
         IReadOnlyList<ServicioDestino> servicios,
+        ChequeoPasivo chequeoPasivo,
         IConfiguration configuration,
         ILogger<ActualizadorDeDestinosBackgroundService> logger)
     {
@@ -35,54 +39,65 @@ public sealed class ActualizadorDeDestinosBackgroundService : BackgroundService
         _configProvider = configProvider;
         _rutas = rutas;
         _servicios = servicios;
-        _intervalo = TimeSpan.FromSeconds(configuration.GetValue("ServiceDiscovery:IntervaloSegundos", 30));
+        _chequeoPasivo = chequeoPasivo;
+        _esperaTrasError = TimeSpan.FromSeconds(configuration.GetValue("ServiceDiscovery:IntervaloSegundos", 10));
         _logger = logger;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        // Primera actualización inmediata: no tiene sentido esperar el intervalo completo
-        // antes de poder enrutar tráfico la primera vez que arranca el Gateway.
-        await ActualizarDestinosAsync(stoppingToken);
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(_servicios.Select(servicio => VigilarAsync(servicio, stoppingToken)));
 
-        while (!stoppingToken.IsCancellationRequested)
+    private async Task VigilarAsync(ServicioDestino servicio, CancellationToken cancellationToken)
+    {
+        ulong indice = 0;
+        while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(_intervalo, stoppingToken);
+                var estado = await _descubrimiento.EsperarCambioAsync(servicio.Nombre, indice, cancellationToken);
+                // Si el índice retrocede (Consul reiniciado), se vuelve a empezar desde 0.
+                indice = estado.Indice < indice ? 0 : estado.Indice;
+                Publicar(servicio, estado.Destinos);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 break;
             }
-
-            await ActualizarDestinosAsync(stoppingToken);
-        }
-    }
-
-    private async Task ActualizarDestinosAsync(CancellationToken cancellationToken)
-    {
-        var nuevosClusters = new List<ClusterConfig>();
-
-        foreach (var servicio in _servicios)
-        {
-            var destinos = new Dictionary<string, DestinationConfig>();
-
-            try
+            catch (Exception ex)
             {
-                var saludables = await _descubrimiento.ObtenerDestinosSaludablesAsync(servicio.Nombre, cancellationToken);
-                foreach (var (id, direccion) in saludables)
-                    destinos[id] = new DestinationConfig { Address = direccion };
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
+                // Sin Consul no hay destinos conocidos (R-1, fuera de este cambio).
                 _logger.LogWarning(ex, "[ServiceDiscovery] No se pudo consultar Consul para el servicio '{Servicio}'.", servicio.Nombre);
+                Publicar(servicio, SinDestinos);
+                indice = 0;
+                try
+                {
+                    await Task.Delay(_esperaTrasError, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
+        }
+    }
 
-            nuevosClusters.Add(new ClusterConfig { ClusterId = servicio.ClusterId, Destinations = destinos });
-            _logger.LogInformation("[ServiceDiscovery] {Servicio}: {Cantidad} instancia(s) saludable(s).", servicio.Nombre, destinos.Count);
+    private void Publicar(ServicioDestino servicio, IReadOnlyDictionary<string, string> destinos)
+    {
+        lock (_candado)
+        {
+            if (_destinosPorCluster.TryGetValue(servicio.ClusterId, out var anteriores) && MismosDestinos(anteriores, destinos))
+                return;
+
+            _destinosPorCluster[servicio.ClusterId] = destinos;
+            var clusters = _servicios
+                .Select(s => _chequeoPasivo.Cluster(s.ClusterId, _destinosPorCluster.GetValueOrDefault(s.ClusterId) ?? SinDestinos))
+                .ToList();
+            _configProvider.Update(_rutas, clusters);
         }
 
-        _configProvider.Update(_rutas, nuevosClusters);
+        _logger.LogInformation("[ServiceDiscovery] {Servicio}: {Cantidad} instancia(s) saludable(s).", servicio.Nombre, destinos.Count);
     }
+
+    private static bool MismosDestinos(IReadOnlyDictionary<string, string> a, IReadOnlyDictionary<string, string> b) =>
+        a.Count == b.Count && a.All(par => b.TryGetValue(par.Key, out var direccion) && direccion == par.Value);
 }

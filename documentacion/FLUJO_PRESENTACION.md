@@ -46,7 +46,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 
 **Decir:**
 1. **API Gateway (YARP).** Es la única puerta de entrada. Emite el JWT (`POST /auth/login`) y lo exige en todas las rutas.
-2. **Consul.** Cada servicio se registra solo al arrancar, con un health check a `/health`. El Gateway no tiene direcciones fijas: cada 10 s le pregunta a Consul qué instancias están sanas.
+2. **Consul.** Cada servicio se registra solo al arrancar, con un health check a `/health`. El Gateway no tiene direcciones fijas: mantiene una consulta bloqueante a Consul y se entera en cuanto cambian las instancias sanas.
 3. **RabbitMQ.** Toda la comunicación entre servicios es por eventos, a través del exchange `nurtricenter.events`. **No hay ninguna llamada HTTP entre microservicios.**
 4. **Transactional Outbox.** El evento se guarda en la misma transacción que el dato. Un relay lo publica después, así que si el broker se cae, no se pierde nada.
 5. **Inbox y DLQ.** Cada consumidor registra el `MessageId` para no procesar dos veces el mismo mensaje. Lo que no cumple el contrato va a la dead-letter queue.
@@ -178,7 +178,7 @@ docker exec nurtricenter-contratos_db-1 psql -U postgres -d contratos_db -c "sel
 | ¿Qué pasa si un servicio está caído cuando se publica un evento? | El mensaje espera en su cola durable. Cuando el servicio vuelve, lo consume |
 | ¿Y si el mismo evento llega dos veces? | El inbox (`EventosProcesados`/`eventos_procesados`) detecta el `MessageId` y lo ignora |
 | ¿Qué pasa con un mensaje mal formado? | Se rechaza sin reencolar y va a la DLQ `{cola}.dlq` para revisarlo a mano |
-| ¿Cómo sabe el Gateway a dónde mandar? | Consulta a Consul las instancias sanas cada 10 s. Si un health check falla, saca esa instancia |
+| ¿Cómo sabe el Gateway a dónde mandar? | Consulta bloqueante a Consul: se entera en cuanto cambian las instancias sanas. Un check falla cada 5 s como mucho, y con réplicas YARP saca antes la que falla en el transporte (R-12) |
 | ¿Por qué cada servicio vuelve a validar el JWT? | Defensa en profundidad: si alguien llega directo al puerto del servicio, igual necesita un token válido |
 | ¿Cómo comparten datos sin consultarse? | Con réplicas locales armadas con eventos: Contratos guarda `PacienteConocido`, Producción guarda `PacientesCatering` y Catering guarda el plan vigente |
 | ¿Por qué Outbox propio y no MassTransit? | Funciona igual en .NET 8, .NET 10 y Python, y deja visible el patrón: tabla, relay y confirmación |
