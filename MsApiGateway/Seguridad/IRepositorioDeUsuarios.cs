@@ -12,6 +12,11 @@ public interface IRepositorioDeUsuarios
     Guid? PacienteVinculado(string usuario);
 
     ResultadoVinculo VincularPaciente(string usuario, Guid pacienteId);
+
+    /// <summary>S4: repartidor de BC6 vinculado al usuario, o null si no tiene vínculo.</summary>
+    Guid? RepartidorVinculado(string usuario);
+
+    ResultadoVinculo VincularRepartidor(string usuario, Guid repartidorId);
 }
 
 public enum ResultadoVinculo
@@ -19,4 +24,5 @@ public enum ResultadoVinculo
     Vinculado,
     UsuarioInexistente,
     UsuarioNoEsPaciente,
+    UsuarioNoEsRepartidor,
 }

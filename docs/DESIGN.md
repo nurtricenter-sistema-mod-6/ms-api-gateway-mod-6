@@ -78,6 +78,7 @@ Este documento solo cubre el gateway; no interviene en el catálogo de eventos d
 |---|---|---|
 | U1 | Como usuario del sistema, quiero iniciar sesión para obtener un token que sirva en todos los servicios | `POST /auth/login` → 200 con `accessToken` |
 | U2 | Como admin, quiero vincular el usuario `paciente` con un paciente de BC1 para que sus consultas se limiten a su recurso | `PUT /auth/usuarios/{usuario}/paciente` → 200 |
+| U2b | Como admin, quiero vincular el usuario `repartidor` con un repartidor de BC6 para que solo opere sus rutas (S4) | `PUT /auth/usuarios/{usuario}/repartidor` → 200 |
 | U3 | Como cliente, quiero llamar a cualquier servicio por una sola URL | `/<prefijo>/<ruta>` se reenvía sin el prefijo |
 | U4 | Como sistema, quiero rechazar sin token (401) o con rol ajeno (403) antes de llegar al servicio | Matriz de roles |
 | U5 | Como Consul, quiero saber si el gateway está sano | `GET /health` comprueba Consul y RabbitMQ (H2) |
@@ -91,7 +92,7 @@ No aplica: el gateway no tiene agregados ni entidades de negocio. Su modelo es d
 |---|---|---|
 | `UsuarioDemo(Usuario, Password, Rol)` | `MsApiGateway/Seguridad/UsuariosDemo.cs` | Catálogo fijo de cinco usuarios (ver tabla) |
 | `Roles` | `MsApiGateway/Seguridad/UsuariosDemo.cs` | Constantes y conjunto `Todos` de roles válidos |
-| `IRepositorioDeUsuarios` / `RepositorioDeUsuariosEnMemoria` | `MsApiGateway/Seguridad/` | `Validar`, `PacienteVinculado`, `VincularPaciente` (devuelve `ResultadoVinculo`) sobre un `ConcurrentDictionary<string, Guid>` |
+| `IRepositorioDeUsuarios` / `RepositorioDeUsuariosEnMemoria` | `MsApiGateway/Seguridad/` | `Validar`, `PacienteVinculado`, `VincularPaciente`, `RepartidorVinculado` y `VincularRepartidor` (devuelven `ResultadoVinculo`) sobre un `ConcurrentDictionary<string, Guid>` por tipo de vínculo |
 | `EmisorDeTokens` | `MsApiGateway/Seguridad/EmisorDeTokens.cs` | Firma el JWT (HS256) |
 | `JwtOptions` | `MsApiGateway/Seguridad/JwtOptions.cs` | `Secret`, `Issuer`, `Audience`, `ExpiracionMinutos` (60 por defecto) |
 | `ServicioDestino` | `MsApiGateway/Configuracion/ServicioDestino.cs` | Servicio detrás del gateway |
@@ -238,6 +239,7 @@ Códigos propios de los endpoints de `/auth`:
 | `ID_INVALIDO` | 400 | El identificador 'pacienteId' no tiene un formato válido. | `pacienteId` ausente, mal formado o vacío |
 | `USUARIO_NO_ENCONTRADO` | 400 | No existe el usuario '{usuario}'. | Vincular un usuario que no existe |
 | `USUARIO_NO_ES_PACIENTE` | 409 | El usuario '{usuario}' no tiene rol paciente. | Vincular un usuario con otro rol |
+| `USUARIO_NO_ES_REPARTIDOR` | 409 | El usuario '{usuario}' no tiene rol repartidor. | Vincular como repartidor un usuario con otro rol |
 
 Una respuesta de error que ya trae cuerpo, o una sin cuerpo que viene de un servicio, no se reescribe.
 
@@ -255,6 +257,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | `MatrizDeRolesTests.cs` | Cobertura de los seis servicios, 401/403 por fila, token con varios roles, comodín solo admin, quitar prefijo |
 | `ErroresTests.cs` | 401, 403, 404, 400, 429, 500, 502/503, pase de errores del servicio sin tocar |
 | `VinculoPacienteTests.cs` | Claim `paciente_id`, 200/400/409 del vínculo, solo el admin vincula |
+| `VinculoRepartidorTests.cs` | Claim `repartidor_id`, 200/400/409 del vínculo, solo el admin vincula |
 | `SaludTests.cs` | `/health` 200 y 503 por Consul o broker caídos, componentes sin descripciones, comprobaciones reales |
 | `CatalogoDeErroresTests.cs` | Códigos y mensajes de `PorStatus`; 415 en el login |
 
@@ -275,6 +278,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | S8 autenticación por defecto | `Program.cs` (`FallbackPolicy`, `AllowAnonymous`) | `AutenticacionPorDefectoTests` |
 | S2 / S6 JWT común | `Program.cs`, `Seguridad/JwtOptions.cs` | `ErroresTests.Sin_token_responde_401_NO_AUTENTICADO` |
 | S4 claim `paciente_id` | `Seguridad/EmisorDeTokens.cs` | `VinculoPacienteTests.El_admin_vincula_al_paciente_y_el_login_emite_paciente_id` |
+| S4 claim `repartidor_id` | `Seguridad/EmisorDeTokens.cs` | `VinculoRepartidorTests.El_admin_vincula_al_repartidor_y_el_login_emite_repartidor_id` |
 | S3 matriz de roles | `matriz-roles.json`, `ConstructorDeRutas.cs` | `MatrizDeRolesTests.Cada_fila_sin_token_responde_401`, `Cada_fila_con_un_rol_ajeno_responde_403` |
 | S8 varios roles | `Program.cs` (`RequireAssertion`) | `MatrizDeRolesTests.Un_token_con_varios_roles_responde_403_aunque_uno_sea_admin` |
 | D2 / D2.1 catálogo de errores | `Errores/RespuestasDeError.cs`, `ManejoDeExcepcionesMiddleware.cs` | `CatalogoDeErroresTests`, `ErroresTests` |

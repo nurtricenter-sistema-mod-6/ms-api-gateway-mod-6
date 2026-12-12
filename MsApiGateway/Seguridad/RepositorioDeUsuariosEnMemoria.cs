@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace MsApiGateway.Seguridad;
 
 /// <summary>
-/// Catálogo de usuarios demo con los vínculos usuario → paciente en memoria.
+/// Catálogo de usuarios demo con los vínculos usuario → paciente y usuario → repartidor en memoria.
 /// El vínculo inicial sale de la configuración (Seguridad:Usuarios:&lt;usuario&gt;:PacienteId,
 /// variable de entorno Seguridad__Usuarios__paciente__PacienteId) y el admin puede cambiarlo
 /// en caliente con PUT /auth/usuarios/{usuario}/paciente. Se pierde al reiniciar el Gateway.
@@ -11,6 +11,7 @@ namespace MsApiGateway.Seguridad;
 public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
 {
     private readonly ConcurrentDictionary<string, Guid> _vinculos = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Guid> _repartidores = new(StringComparer.Ordinal);
 
     public RepositorioDeUsuariosEnMemoria(IConfiguration configuration)
     {
@@ -45,6 +46,22 @@ public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
             return ResultadoVinculo.UsuarioNoEsPaciente;
 
         _vinculos[usuario] = pacienteId;
+        return ResultadoVinculo.Vinculado;
+    }
+
+    public Guid? RepartidorVinculado(string usuario) =>
+        _repartidores.TryGetValue(usuario, out var repartidorId) ? repartidorId : null;
+
+    // Solo en caliente: el repartidorId lo genera BC6 al registrarlo, no se conoce al desplegar.
+    public ResultadoVinculo VincularRepartidor(string usuario, Guid repartidorId)
+    {
+        var encontrado = UsuariosDemo.Todos.FirstOrDefault(u => u.Usuario == usuario);
+        if (encontrado is null)
+            return ResultadoVinculo.UsuarioInexistente;
+        if (encontrado.Rol != Roles.Repartidor)
+            return ResultadoVinculo.UsuarioNoEsRepartidor;
+
+        _repartidores[usuario] = repartidorId;
         return ResultadoVinculo.Vinculado;
     }
 }

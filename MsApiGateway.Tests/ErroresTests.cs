@@ -210,5 +210,7 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
         public UsuariosDemo.UsuarioDemo? Validar(string? usuario, string? password) => throw new InvalidOperationException("detalle secreto");
         public Guid? PacienteVinculado(string usuario) => throw new InvalidOperationException("detalle secreto");
         public ResultadoVinculo VincularPaciente(string usuario, Guid pacienteId) => throw new InvalidOperationException("detalle secreto");
+        public Guid? RepartidorVinculado(string usuario) => throw new InvalidOperationException("detalle secreto");
+        public ResultadoVinculo VincularRepartidor(string usuario, Guid repartidorId) => throw new InvalidOperationException("detalle secreto");
     }
 }

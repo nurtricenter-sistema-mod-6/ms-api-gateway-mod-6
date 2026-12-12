@@ -28,7 +28,7 @@ reglas comunes del sistema que aplican al gateway están en la §4.
   | `/logistica` | `ms-logistica` | BC6 |
 
 - **Matriz de roles por ruta y método** en `MsApiGateway/matriz-roles.json`, copiada del código de cada servicio. Cada fila es una ruta YARP con sus métodos y la política de sus roles; lo que la matriz no declara cae en la ruta comodín del prefijo, **solo admin**. Sin token responde 401 y con un rol ajeno 403, antes de llegar al servicio. Una fila mal formada impide arrancar.
-- **`POST /auth/login`** emite el JWT con el claim `rol` y, para el usuario `paciente` vinculado, el claim **`paciente_id`**. El admin vincula en caliente con `PUT /auth/usuarios/{usuario}/paciente` (en memoria) o por configuración (`PACIENTE_DEMO_ID`). Usuarios demo en memoria, uno por rol.
+- **`POST /auth/login`** emite el JWT con el claim `rol` y, para el usuario `paciente` vinculado, el claim **`paciente_id`**. El admin vincula en caliente con `PUT /auth/usuarios/{usuario}/paciente` (en memoria) o por configuración (`PACIENTE_DEMO_ID`). Igual para el usuario `repartidor`: `PUT /auth/usuarios/{usuario}/repartidor` agrega el claim **`repartidor_id`** desde su siguiente login. Usuarios demo en memoria, uno por rol.
 - **Service Discovery**: un `BackgroundService` consulta a Consul cada 10 s las instancias sanas y actualiza YARP en caliente. El gateway se registra en Consul como `api-gateway`.
 - **Rate limit** por IP y por minuto: `login` 10 y `general` 300 (`LimitesDeTasa:{Login|General}:Permitidas`); al superarlo, 429.
 - **`GET /health`** comprueba Consul y RabbitMQ; **`GET /`** muestra el mapa de rutas. Ambos anónimos, como el login.
@@ -70,7 +70,7 @@ powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo est�
 | S1 | El gateway es la única entrada pública; la demo se hace por `:5000` |
 | S2 | Cada servicio vuelve a validar el JWT, con la autenticación activada por defecto |
 | S3 | Cada endpoint declara roles explícitos (en el gateway: la matriz) |
-| S4 | Con rol `paciente`, el servicio comprueba la pertenencia con el claim `paciente_id`, que emite el gateway; sin él, 403. `sub` es el usuario, no el PacienteId |
+| S4 | Con rol `paciente`, el servicio comprueba la pertenencia con el claim `paciente_id`, que emite el gateway; sin él, 403. `sub` es el usuario, no el PacienteId. Con rol `repartidor`, logística la comprueba con el claim `repartidor_id` |
 | S5 | Evidencias y archivos siempre detrás de autenticación |
 | S6 | Secreto, issuer y audience salen de `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` en todos |
 | S7 | La emisión de tokens se mantiene en el gateway como decisión de alcance |

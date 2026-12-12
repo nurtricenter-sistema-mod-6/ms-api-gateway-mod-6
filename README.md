@@ -11,9 +11,9 @@ API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del
 - **Enrutamiento por prefijo** hacia los 6 microservicios. Los servicios y sus prefijos salen de la sección `Servicios` de `appsettings.json`; las rutas con sus roles, de [`MsApiGateway/matriz-roles.json`](MsApiGateway/matriz-roles.json). El prefijo se quita antes de reenviar.
 - **Service Discovery.** Un `BackgroundService` consulta a Consul cada 10 s qué instancias de cada servicio están sanas y actualiza YARP en caliente. Con varias réplicas, balancea entre ellas. El Gateway también se registra en Consul (`api-gateway`).
 - **Seguridad.**
-  - `POST /auth/login` emite un JWT HS256 con el rol en el claim `rol` (y `paciente_id` para el usuario paciente vinculado), con el issuer y la audience de `Jwt__Issuer` / `Jwt__Audience`.
+  - `POST /auth/login` emite un JWT HS256 con el rol en el claim `rol` (y `paciente_id` para el usuario paciente vinculado, `repartidor_id` para el repartidor vinculado), con el issuer y la audience de `Jwt__Issuer` / `Jwt__Audience`.
   - Cada ruta proxeada exige los roles de su fila en la matriz (ver [Matriz de roles](#matriz-de-roles)). Sin token responde **401**, con otro rol **403**, sin llegar al servicio.
-  - Cada microservicio vuelve a validar el token, el rol y la pertenencia (claim `paciente_id`).
+  - Cada microservicio vuelve a validar el token, el rol y la pertenencia (claims `paciente_id` y, en logística, `repartidor_id`).
 - **Rate limiting.** 10 intentos de login por minuto y por IP, y 300 peticiones por minuto y por IP en las rutas (`LimitesDeTasa:{Login|General}:Permitidas`).
 - **`GET /health`** comprueba Consul y RabbitMQ (ver [Salud](#salud-health)) y **`GET /`** muestra el mapa de rutas.
 
@@ -80,6 +80,15 @@ Con rol `paciente`, los servicios comprueban que el recurso sea suyo comparándo
 
 - **Por configuración:** `Seguridad:Usuarios:paciente:PacienteId` (variable `Seguridad__Usuarios__paciente__PacienteId`; en el compose, `PACIENTE_DEMO_ID`). Un valor que no es un GUID válido impide arrancar el Gateway.
 - **En caliente (demo):** el admin llama a `PUT /auth/usuarios/{usuario}/paciente` con `{"pacienteId": "<guid>"}`. Responde 200 con `{usuario, rol, pacienteId}`; 400 `ID_INVALIDO` si el id no es un GUID o es vacío; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_PACIENTE`; 401/403 si no es admin. El vínculo vive en memoria (se pierde al reiniciar) y se aplica desde el siguiente login.
+
+## Vínculo del usuario repartidor (claim `repartidor_id`)
+
+Con rol `repartidor`, logística solo deja iniciar, confirmar, reportar y leer las rutas del repartidor del claim `repartidor_id` (S4). Sin vínculo no hay claim y responde 403.
+
+- **En caliente (demo):** después de registrar al repartidor en logística, el admin llama a `PUT /auth/usuarios/{usuario}/repartidor` con `{"repartidorId": "<guid>"}`.
+  - Éxito: 200 con `{usuario, rol, repartidorId}`.
+  - Errores: 400 `ID_INVALIDO`, 400 `USUARIO_NO_ENCONTRADO`, 409 `USUARIO_NO_ES_REPARTIDOR`, y 401 o 403 si quien llama no es admin.
+  - El vínculo vive en memoria y se aplica desde el siguiente login. No hay vínculo por configuración: el id lo genera logística al registrar al repartidor.
 
 ## Errores
 

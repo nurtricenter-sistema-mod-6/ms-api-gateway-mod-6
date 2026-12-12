@@ -215,7 +215,14 @@ $rutaId = Id $r.Body
 Invocar POST "/logistica/api/rutas/$rutaId/optimizar" $admin @{
     calle = "Depósito Central"; zona = "Centro"; ciudad = "Santa Cruz"; referencia = $null; latitud = -17.78; longitud = -63.18
 } | Out-Null
-Invocar POST "/logistica/api/rutas/$rutaId/iniciar" $repartidor $null | Out-Null
+# S4 (repartidor): sin vínculo, el token del repartidor no lleva repartidor_id y logística le niega la ruta.
+$r = Invocar POST "/logistica/api/rutas/$rutaId/iniciar" $repartidor $null
+if ($r.Status -eq 403) { Ok "Repartidor sin vínculo iniciando la ruta -> 403 (S4)" } else { Falla "Repartidor sin vínculo devolvió $($r.Status)" }
+$r = Invocar PUT "/auth/usuarios/repartidor/repartidor" $admin @{ repartidorId = $repartidorId }
+if ($r.Status -eq 200) { Ok "Admin vincula el usuario repartidor con su repartidor de logística" } else { Falla "Vincular repartidor devolvió $($r.Status)" }
+$repartidor = Login "repartidor" "repartidor123"
+$r = Invocar POST "/logistica/api/rutas/$rutaId/iniciar" $repartidor $null
+if ($r.Status -ne 200) { throw "Iniciar ruta con el repartidor vinculado devolvió $($r.Status): $($r.Body)" }
 $ruta = (Invocar GET "/logistica/api/rutas/$rutaId" $repartidor $null).Body
 $paradaId = $ruta.paradas[0].paradaId
 Ok "Ruta $rutaId en camino (parada $paradaId); evento ruta.optimizada publicado"

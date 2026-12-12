@@ -20,7 +20,11 @@ public sealed class EmisorDeTokens
     /// S4: paciente vinculado al usuario. Solo viaja como claim "paciente_id" cuando el rol
     /// es paciente; sin vínculo no hay claim y los servicios responden 403 a sus recursos.
     /// </param>
-    public (string Token, DateTime ExpiraEn) Emitir(UsuariosDemo.UsuarioDemo usuario, Guid? pacienteId = null)
+    /// <param name="repartidorId">
+    /// S4: repartidor de BC6 vinculado al usuario. Solo viaja como claim "repartidor_id" cuando el
+    /// rol es repartidor; sin vínculo no hay claim y logística responde 403 a sus rutas.
+    /// </param>
+    public (string Token, DateTime ExpiraEn) Emitir(UsuariosDemo.UsuarioDemo usuario, Guid? pacienteId = null, Guid? repartidorId = null)
     {
         var expiraEn = DateTime.UtcNow.AddMinutes(_opciones.ExpiracionMinutos);
         var claims = new List<Claim>
@@ -32,6 +36,8 @@ public sealed class EmisorDeTokens
         };
         if (usuario.Rol == Roles.Paciente && pacienteId is { } id && id != Guid.Empty)
             claims.Add(new Claim("paciente_id", id.ToString()));
+        if (usuario.Rol == Roles.Repartidor && repartidorId is { } rid && rid != Guid.Empty)
+            claims.Add(new Claim("repartidor_id", rid.ToString()));
 
         var credenciales = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_opciones.Secret)),

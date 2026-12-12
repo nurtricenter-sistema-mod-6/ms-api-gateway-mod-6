@@ -193,8 +193,9 @@ app.MapPost("/auth/login", async (HttpRequest request, EmisorDeTokens emisor, IR
         return RespuestasDeError.Resultado(StatusCodes.Status401Unauthorized, "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.");
 
     var pacienteId = usuarios.PacienteVinculado(usuario.Usuario);
-    var (token, expiraEn) = emisor.Emitir(usuario, pacienteId);
-    return Results.Ok(new { accessToken = token, tokenType = "Bearer", expiraEn, usuario = usuario.Usuario, rol = usuario.Rol, pacienteId });
+    var repartidorId = usuarios.RepartidorVinculado(usuario.Usuario);
+    var (token, expiraEn) = emisor.Emitir(usuario, pacienteId, repartidorId);
+    return Results.Ok(new { accessToken = token, tokenType = "Bearer", expiraEn, usuario = usuario.Usuario, rol = usuario.Rol, pacienteId, repartidorId });
 }).RequireRateLimiting("login").AllowAnonymous();
 
 // El admin vincula el usuario paciente con su paciente de BC1 (en memoria). Desde el
@@ -214,6 +215,21 @@ app.MapPut("/auth/usuarios/{usuario}/paciente", (string usuario, SolicitudVincul
     };
 }).RequireAuthorization(ConstructorDeRutas.NombreDePolitica(new[] { Roles.Admin }));
 
+// S4: el admin vincula el usuario repartidor con su repartidor de BC6 (en memoria). Desde el
+// siguiente login, su token lleva el claim repartidor_id y logística le deja operar solo sus rutas.
+app.MapPut("/auth/usuarios/{usuario}/repartidor", (string usuario, SolicitudVinculoRepartidor solicitud, IRepositorioDeUsuarios usuarios) =>
+{
+    if (!Guid.TryParse(solicitud.RepartidorId, out var repartidorId) || repartidorId == Guid.Empty)
+        return RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "ID_INVALIDO", "El identificador 'repartidorId' no tiene un formato válido.");
+
+    return usuarios.VincularRepartidor(usuario, repartidorId) switch
+    {
+        ResultadoVinculo.UsuarioInexistente => RespuestasDeError.Resultado(StatusCodes.Status400BadRequest, "USUARIO_NO_ENCONTRADO", $"No existe el usuario '{usuario}'."),
+        ResultadoVinculo.UsuarioNoEsRepartidor => RespuestasDeError.Resultado(StatusCodes.Status409Conflict, "USUARIO_NO_ES_REPARTIDOR", $"El usuario '{usuario}' no tiene rol repartidor."),
+        _ => Results.Ok(new { usuario, rol = Roles.Repartidor, repartidorId }),
+    };
+}).RequireAuthorization(ConstructorDeRutas.NombreDePolitica(new[] { Roles.Admin }));
+
 app.MapReverseProxy();
 
 app.Run();
@@ -230,5 +246,7 @@ static RateLimitPartition<string> LimitePorIp(HttpContext contexto, string polit
 public sealed record SolicitudLogin(string Usuario, string Password);
 
 public sealed record SolicitudVinculoPaciente(string? PacienteId);
+
+public sealed record SolicitudVinculoRepartidor(string? RepartidorId);
 
 public partial class Program { }

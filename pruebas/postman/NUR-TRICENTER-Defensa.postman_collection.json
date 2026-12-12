@@ -1858,6 +1858,51 @@
               ]
             },
             {
+              "name": "7.1b Vincular usuario repartidor → 200 (S4)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token_admin}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{gateway}}/auth/usuarios/repartidor/repartidor",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"repartidorId\": \"{{repartidor_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "description": "S4: el admin vincula el usuario `repartidor` con el repartidor recién registrado. Desde su siguiente login, el JWT lleva `repartidor_id` y logística le deja operar solo esa ruta (sin vínculo, 403). Se borra `token_repartidor` para que el login automático pida uno nuevo con el claim."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 200', function () {",
+                      "    pm.expect(pm.response.code).to.be.oneOf([200]);",
+                      "});",
+                      "pm.collectionVariables.unset('token_repartidor');",
+                      "pm.collectionVariables.unset('token_repartidor_expira');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "7.2 Crear ruta con el paquete → 200",
               "request": {
                 "method": "POST",
@@ -3078,6 +3123,51 @@
                   "});",
                   "pm.collectionVariables.set('repartidor2_id', idDe(pm.response));",
                   "console.log('repartidor2_id =', pm.collectionVariables.get('repartidor2_id'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vincular usuario repartidor al segundo repartidor → 200 (S4)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_admin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/auth/usuarios/repartidor/repartidor",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repartidorId\": \"{{repartidor2_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "S4: el admin vincula el usuario `repartidor` con el repartidor recién registrado. Desde su siguiente login, el JWT lleva `repartidor_id` y logística le deja operar solo esa ruta (sin vínculo, 403). Se borra `token_repartidor` para que el login automático pida uno nuevo con el claim."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
+                  "});",
+                  "pm.collectionVariables.unset('token_repartidor');",
+                  "pm.collectionVariables.unset('token_repartidor_expira');"
                 ]
               }
             }
