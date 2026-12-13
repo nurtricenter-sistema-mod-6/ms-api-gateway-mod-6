@@ -115,7 +115,7 @@ if ($r.Status -eq 401) { Ok "Llamada directa a ms-pacientes sin token -> 401 (no
 
 $r = Invocar POST "/auth/login" $null @{ usuario = "admin"; password = "incorrecta" }
 if ($r.Status -eq 401) { Ok "Credenciales incorrectas -> 401" }
-elseif ($r.Status -eq 429) { Ok "Credenciales incorrectas -> 429 (rate limiting del login: más de 10 intentos por minuto)" }
+elseif ($r.Status -eq 429) { Ok "Credenciales incorrectas -> 429 (rate limiting del login: se superó LIMITE_LOGIN_POR_MINUTO)" }
 else { Falla "Credenciales incorrectas devolvió $($r.Status)" }
 
 # ----------------------------------------------------------------------------------------

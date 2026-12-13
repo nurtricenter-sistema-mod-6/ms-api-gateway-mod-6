@@ -14,7 +14,7 @@ API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del
   - `POST /auth/login` emite un JWT HS256 con el rol en el claim `rol` (y `paciente_id` para el usuario paciente vinculado, `repartidor_id` para el repartidor vinculado), con el issuer y la audience de `Jwt__Issuer` / `Jwt__Audience`.
   - Cada ruta proxeada exige los roles de su fila en la matriz (ver [Matriz de roles](#matriz-de-roles)). Sin token responde **401**, con otro rol **403**, sin llegar al servicio.
   - Cada microservicio vuelve a validar el token, el rol y la pertenencia (claims `paciente_id` y, en logística, `repartidor_id`).
-- **Rate limiting.** 10 intentos de login por minuto y por IP, y 300 peticiones por minuto y por IP en las rutas (`LimitesDeTasa:{Login|General}:Permitidas`).
+- **Rate limiting.** 10 intentos de login por minuto y por IP (60 en el compose, `LIMITE_LOGIN_POR_MINUTO`, para poder repetir el e2e y la colección Postman), y 300 peticiones por minuto y por IP en las rutas (`LimitesDeTasa:{Login|General}:Permitidas`).
 - **`GET /health`** comprueba Consul y RabbitMQ (ver [Salud](#salud-health)) y **`GET /`** muestra el mapa de rutas.
 
 | Ruta de entrada | Servicio en Consul | Repo |

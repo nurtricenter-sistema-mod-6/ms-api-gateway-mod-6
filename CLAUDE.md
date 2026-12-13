@@ -31,7 +31,7 @@ reglas comunes del sistema que aplican al gateway están en la §4.
 - **`POST /auth/login`** emite el JWT con el claim `rol` y, para el usuario `paciente` vinculado, el claim **`paciente_id`**. El admin vincula en caliente con `PUT /auth/usuarios/{usuario}/paciente` (en memoria) o por configuración (`PACIENTE_DEMO_ID`). Igual para el usuario `repartidor`: `PUT /auth/usuarios/{usuario}/repartidor` agrega el claim **`repartidor_id`** desde su siguiente login. Usuarios demo en memoria, uno por rol.
 - **Service Discovery**: un `BackgroundService` mantiene, por servicio, una consulta bloqueante a Consul y actualiza YARP en caliente en cuanto cambian las instancias sanas; YARP además saca del balanceo un destino con fallos de transporte (chequeo pasivo, R-12). El gateway se registra en Consul como `api-gateway`.
 - **Correlación (H3)**: `CorrelacionMiddleware`, primero del pipeline, fija `X-Correlation-Id` en la petición reenviada y en la respuesta.
-- **Rate limit** por IP y por minuto: `login` 10 y `general` 300 (`LimitesDeTasa:{Login|General}:Permitidas`); al superarlo, 429.
+- **Rate limit** por IP y por minuto: `login` 10 (60 en el compose, `LIMITE_LOGIN_POR_MINUTO`; P2) y `general` 300 (`LimitesDeTasa:{Login|General}:Permitidas`); al superarlo, 429.
 - **`GET /health`** comprueba Consul y RabbitMQ; **`GET /`** muestra el mapa de rutas. Ambos anónimos, como el login.
 - No tiene lógica de negocio, base de datos, eventos, Outbox ni Inbox.
 

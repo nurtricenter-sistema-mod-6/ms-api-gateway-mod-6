@@ -55,6 +55,9 @@ services:
       # Vínculo opcional del usuario "paciente" con un paciente de BC1 (claim paciente_id).
       # También se puede fijar en caliente con PUT /auth/usuarios/paciente/paciente (admin).
       Seguridad__Usuarios__paciente__PacienteId: ${PACIENTE_DEMO_ID:-}
+      # P2: el e2e hace 8 logins y la colección Postman unos 6; con 10 por minuto, repetirlos
+      # dentro del mismo minuto corta la demo con 429. Para mostrar el 429: LIMITE_LOGIN_POR_MINUTO=10.
+      LimitesDeTasa__Login__Permitidas: ${LIMITE_LOGIN_POR_MINUTO:-60}
     ports:
       - "5000:8080"
     depends_on:

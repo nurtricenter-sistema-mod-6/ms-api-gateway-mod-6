@@ -26,7 +26,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 - [ ] Los 17 contenedores en `Up` (`catering_migrate` termina en `Exited (0)`, que es lo esperado).
 - [ ] Consul (http://localhost:8500/ui) muestra 7 servicios en verde.
 - [ ] Corrida de ensayo: `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1` (en macOS o Linux, `pwsh -File pruebas/flujo-e2e.ps1`). Debe terminar en «todas las verificaciones pasaron».
-- [ ] **Esperar 1 minuto antes de la demo real**: el login tiene rate limiting (10 intentos por minuto) y el ensayo los consume.
+- [ ] El login admite 60 intentos por minuto en el compose (`LIMITE_LOGIN_POR_MINUTO`): el ensayo y la demo se pueden encadenar sin esperar. Para mostrar el 429, levantar el gateway con `LIMITE_LOGIN_POR_MINUTO=10`.
 - [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, guest/guest), [`docs/DESIGN.md`](../docs/DESIGN.md) del gateway.
 
 ---

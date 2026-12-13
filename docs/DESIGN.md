@@ -174,7 +174,7 @@ Cuerpos de entrada: login `{ "usuario", "password" }`; vínculo `{ "pacienteId":
 
 Reglas del pipeline, en orden: correlación (H3) → manejo de excepciones → *status code pages* → CORS → *rate limiter* → autenticación → autorización → endpoint. El limitador va antes de la autenticación para que una ráfaga sin token también cuente (R-11). La autorización por política corre antes del reenvío: sin token 401, con otro rol 403, sin tocar el servicio. Los servicios vuelven a validar token, rol y pertenencia (S2–S4).
 
-Límites de tasa (`AddRateLimiter`, ventana fija de 1 minuto por IP): `login` 10 y `general` 300 por defecto (`LimitesDeTasa:Login|General:Permitidas`); `general` se aplica a todas las rutas proxeadas. Al superarlo responde 429.
+Límites de tasa (`AddRateLimiter`, ventana fija de 1 minuto por IP): `login` 10 y `general` 300 por defecto (`LimitesDeTasa:Login|General:Permitidas`). El compose sube `login` a 60 (`LIMITE_LOGIN_POR_MINUTO`): el e2e hace 8 logins por corrida y con 10 no se podía repetir dentro del mismo minuto (P2); `general` se aplica a todas las rutas proxeadas. Al superarlo responde 429.
 
 ## 12. Flujos principales
 
@@ -317,6 +317,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | `JWT_AUDIENCE` | `nurtricenter-api` | `Jwt__Audience` |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` | Broker y health check |
 | `PACIENTE_DEMO_ID` | vacío | Vínculo inicial del usuario `paciente` |
+| `LIMITE_LOGIN_POR_MINUTO` | `60` | `LimitesDeTasa__Login__Permitidas` (P2; con `10`, el valor del código, se demuestra el 429) |
 
 Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://localhost:8500`), `ServiceDiscovery:IntervaloSegundos` (10, espera antes de reintentar si Consul no responde), `ServiceDiscovery:ChequeoPasivo:{VentanaSegundos,MinimoDeSolicitudes,TasaDeFallos,ReactivacionSegundos}` (30, 3, 0.5, 30; R-12), `ServiceDiscovery:Registro:{Habilitado,Nombre,Host,Puerto}` (deshabilitado por defecto; el compose lo activa), `ServiceDiscovery:ReRegistroSegundos` (10; R-1), `RabbitMq:*`, `LimitesDeTasa:*`.
 

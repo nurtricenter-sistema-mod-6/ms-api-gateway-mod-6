@@ -27,7 +27,7 @@
           "",
           "// 2) Login automático: si la petición usa {{token_<rol>}} y ese token falta o venció,",
           "//    se pide uno nuevo al Gateway antes de enviarla. Así la demo no se corta a mitad de",
-          "//    camino si el token de 60 min expira. (El login tiene rate limiting: 10 por minuto.)",
+          "//    camino si el token de 60 min expira. (El login tiene rate limiting: 60 por minuto en el compose, LIMITE_LOGIN_POR_MINUTO.)",
           "const CLAVES = { admin: 'admin123', nutricionista: 'nutri123', paciente: 'paciente123', cocina: 'cocina123', repartidor: 'repartidor123' };",
           "const cabecera = pm.request.headers.get('Authorization') || '';",
           "const coincide = cabecera.match(/\\{\\{token_(\\w+)\\}\\}/);",
