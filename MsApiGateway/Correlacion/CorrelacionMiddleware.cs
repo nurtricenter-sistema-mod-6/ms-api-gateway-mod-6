@@ -26,7 +26,7 @@ public sealed class CorrelacionMiddleware
             return Task.CompletedTask;
         });
 
-        using (_logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id }))
+        using (_logger.BeginScope("CorrelationId:{CorrelationId}", id))
             await _siguiente(contexto);
     }
 }
