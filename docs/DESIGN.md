@@ -152,7 +152,7 @@ Autenticación (S2/S8): el gateway define una `FallbackPolicy` con usuario auten
 | GET | `/health` | anónimo | `{estado: DISPONIBLE|NO_DISPONIBLE, componentes[{nombre: consul|broker, estado}]}` (H2) | 503 si Consul o RabbitMQ fallan |
 | POST | `/auth/login` | anónimo, límite `login` | `{accessToken, tokenType: "Bearer", expiraEn, usuario, rol, pacienteId, repartidorId}` | 401 `CREDENCIALES_INVALIDAS`; 400 `SOLICITUD_INVALIDA` (JSON ilegible); 415; 429 |
 | PUT | `/auth/usuarios/{usuario}/paciente` | `admin` | `{usuario, rol: "paciente", pacienteId}` | 400 `ID_INVALIDO`; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_PACIENTE`; 400 `SOLICITUD_INVALIDA`; 401; 403 |
-| PUT | `/auth/usuarios/{usuario}/repartidor` | `admin` | `{usuario, rol: "repartidor", repartidorId}` | 400 `ID_INVALIDO`; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_REPARTIDOR`; 401; 403 |
+| PUT | `/auth/usuarios/{usuario}/repartidor` | `admin` | `{usuario, rol: "repartidor", repartidorId}` | 400 `ID_INVALIDO`; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_REPARTIDOR`; 400 `SOLICITUD_INVALIDA`; 401; 403 |
 
 Cuerpos de entrada: login `{ "usuario", "password" }`; vínculos `{ "pacienteId": "<guid>" }` y `{ "repartidorId": "<guid>" }`. Un id ausente, mal formado o `Guid.Empty` es `ID_INVALIDO` (`Guid.TryParse`, nunca `Parse`). En el login, `pacienteId` y `repartidorId` valen `null` sin vínculo. El token vence a los `Jwt:ExpiracionMinutos` (60).
 
