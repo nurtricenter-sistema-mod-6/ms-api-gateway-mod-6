@@ -66,6 +66,23 @@ public sealed class DescubrimientoTests
     }
 
     [Fact]
+    public async Task Con_Consul_caido_se_conservan_los_ultimos_destinos_sanos()
+    {
+        // Arrange
+        await using var fabrica = new FabricaGateway().ConAjuste("ServiceDiscovery:IntervaloSegundos", "1");
+        fabrica.Descubrimiento.Destinos["ms-contratos"] = "http://contratos:8080";
+        fabrica.CreateClient();
+        Assert.True(await EsperarAsync(() => DireccionesDe(fabrica, "ms-contratos").Length == 1, TimeSpan.FromSeconds(3)));
+
+        // Act
+        fabrica.Descubrimiento.Caido = true;
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+
+        // Assert: R-1, sin Consul el gateway sigue enrutando a lo último que supo sano.
+        Assert.Equal(["http://contratos:8080"], DireccionesDe(fabrica, "ms-contratos"));
+    }
+
+    [Fact]
     public async Task Una_instancia_que_falla_en_el_transporte_sale_del_balanceo_sin_esperar_a_Consul()
     {
         // Arrange

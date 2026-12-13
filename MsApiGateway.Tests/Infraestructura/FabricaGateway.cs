@@ -113,11 +113,16 @@ public sealed class DescubrimientoFalso : IDescubrimientoDeServicios
         }
     }
 
+    /// <summary>Consul inalcanzable: toda consulta falla (R-1).</summary>
+    public bool Caido { get; set; }
+
     public async Task<DestinosSaludables> EsperarCambioAsync(string nombreServicio, ulong indiceConocido, CancellationToken cancellationToken)
     {
         var limite = DateTime.UtcNow + EsperaMaxima;
         while (true)
         {
+            if (Caido)
+                throw new HttpRequestException("Consul no responde");
             var (indice, destinos) = Estado(nombreServicio);
             if (indice != indiceConocido || DateTime.UtcNow >= limite)
                 return new DestinosSaludables(indice, destinos);

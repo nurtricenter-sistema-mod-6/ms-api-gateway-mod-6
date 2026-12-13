@@ -8,8 +8,9 @@ namespace MsApiGateway.ServiceDiscovery;
 /// Registra el propio Gateway en Consul al arrancar (con health check a GET /health) y lo da
 /// de baja al apagarse, para que en la UI de Consul se vea el sistema completo.
 /// Si ServiceDiscovery:Registro:Host está vacío se usa la IP del contenedor en la red Docker.
+/// R-1: el registro se comprueba cada ServiceDiscovery:ReRegistroSegundos y se rehace si Consul lo perdió.
 /// </summary>
-public sealed class RegistroGatewayEnConsul : IHostedService
+public sealed class RegistroGatewayEnConsul : BackgroundService
 {
     private readonly IConsulClient _consulClient;
     private readonly IConfiguration _configuration;
@@ -23,10 +24,10 @@ public sealed class RegistroGatewayEnConsul : IHostedService
         _logger = logger;
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_configuration.GetValue("ServiceDiscovery:Registro:Habilitado", false))
-            return;
+            return Task.CompletedTask;
 
         var nombre = _configuration.GetValue("ServiceDiscovery:Registro:Nombre", "api-gateway")!;
         var puerto = _configuration.GetValue("ServiceDiscovery:Registro:Puerto", 8080);
@@ -51,19 +52,15 @@ public sealed class RegistroGatewayEnConsul : IHostedService
             },
         };
 
-        try
-        {
-            await _consulClient.Agent.ServiceRegister(registro, cancellationToken);
-            _logger.LogInformation("[ServiceDiscovery] Gateway registrado en Consul como '{Id}' ({Host}:{Puerto}).", _registroId, host, puerto);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "[ServiceDiscovery] No se pudo registrar el Gateway en Consul.");
-        }
+        var intervalo = TimeSpan.FromSeconds(_configuration.GetValue("ServiceDiscovery:ReRegistroSegundos", 10));
+        return new MantenedorDeRegistro(new AgenteConsul(_consulClient), intervalo, _logger)
+            .MantenerAsync(registro, stoppingToken);
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        // Primero se detiene el mantenimiento, para que no vuelva a registrar tras la baja.
+        await base.StopAsync(cancellationToken);
         if (_registroId is null)
             return;
 

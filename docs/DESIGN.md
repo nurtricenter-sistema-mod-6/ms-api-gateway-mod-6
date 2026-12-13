@@ -222,7 +222,7 @@ Si el cluster no tiene destinos sanos, YARP responde 503 y el gateway lo complet
 | Check de Consul de 5 s (3 s de espera) en los seis servicios | Consul marca crítica una instancia caída en ≤ 8 s | Una caída sin baja sale del balanceo en ≤ ~8 s |
 | Health check pasivo de YARP (`TransportFailureRate`, `ServiceDiscovery:ChequeoPasivo`) | Con ≥ 3 solicitudes en 30 s y ≥ 50 % de fallos de transporte, el destino sale del balanceo durante 30 s | Con réplicas, una instancia caída deja de recibir tráfico tras unos pocos fallos, sin esperar a Consul |
 
-Límites: con una sola instancia, el chequeo pasivo no cambia nada (YARP la sigue usando por su política *HealthyOrPanic*), y una solicitud en curso cuando el servicio cae recibe 502 `SERVICIO_NO_DISPONIBLE`, porque YARP no reintenta. Si Consul no responde, el gateway vacía los destinos de ese servicio y reintenta cada `IntervaloSegundos` (R-1, pendiente). Tests: `DescubrimientoTests`.
+Límites: con una sola instancia, el chequeo pasivo no cambia nada (YARP la sigue usando por su política *HealthyOrPanic*), y una solicitud en curso cuando el servicio cae recibe 502 `SERVICIO_NO_DISPONIBLE`, porque YARP no reintenta. Si Consul no responde, el gateway conserva los últimos destinos sanos (YARP y su chequeo pasivo siguen actuando) y reintenta cada `IntervaloSegundos` (R-1). Al volver un Consul reiniciado y vacío, publica 0 destinos hasta que los servicios se re-registren (≤ 10 s más un check). Tests: `DescubrimientoTests`.
 
 Medición real (2026-12-12): Consul del compose, gateway en el host y una instancia de prueba con el check de cada versión, contando el tiempo hasta que el gateway pasa de 502 a 503:
 
@@ -304,7 +304,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | Límite general antes de la autenticación (R-11) | `Program.cs` (`UseRateLimiter` antes de `UseAuthentication`) | `ErroresTests.Superar_el_limite_general_sin_token_responde_429_DEMASIADAS_SOLICITUDES` |
 | `X-Correlation-Id` válido o generado, reenviado y devuelto (H3, R-13) | `Correlacion/CorrelacionMiddleware.cs`, `Correlacion/ContextoDeCorrelacion.cs` | `CorrelacionTests` (8) |
 | H2 `/health` | `Salud/*.cs` | `SaludTests`, `AutenticacionPorDefectoTests.Los_endpoints_publicos_responden_sin_token` |
-| H1 registro en Consul | `ServiceDiscovery/RegistroGatewayEnConsul.cs` | (no verificado: sin test automatizado; se comprueba en la colección Postman) |
+| H1 registro en Consul y re-registro (R-1) | `ServiceDiscovery/RegistroGatewayEnConsul.cs`, `ServiceDiscovery/MantenedorDeRegistro.cs` | `MantenedorDeRegistroTests` (3); el registro real se comprueba en la colección Postman |
 
 ## 17. Guía de ejecución
 
@@ -318,7 +318,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` | Broker y health check |
 | `PACIENTE_DEMO_ID` | vacío | Vínculo inicial del usuario `paciente` |
 
-Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://localhost:8500`), `ServiceDiscovery:IntervaloSegundos` (10, espera antes de reintentar si Consul no responde), `ServiceDiscovery:ChequeoPasivo:{VentanaSegundos,MinimoDeSolicitudes,TasaDeFallos,ReactivacionSegundos}` (30, 3, 0.5, 30; R-12), `ServiceDiscovery:Registro:{Habilitado,Nombre,Host,Puerto}` (deshabilitado por defecto; el compose lo activa), `RabbitMq:*`, `LimitesDeTasa:*`.
+Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://localhost:8500`), `ServiceDiscovery:IntervaloSegundos` (10, espera antes de reintentar si Consul no responde), `ServiceDiscovery:ChequeoPasivo:{VentanaSegundos,MinimoDeSolicitudes,TasaDeFallos,ReactivacionSegundos}` (30, 3, 0.5, 30; R-12), `ServiceDiscovery:Registro:{Habilitado,Nombre,Host,Puerto}` (deshabilitado por defecto; el compose lo activa), `ServiceDiscovery:ReRegistroSegundos` (10; R-1), `RabbitMq:*`, `LimitesDeTasa:*`.
 
 **Docker Compose**
 
@@ -371,7 +371,7 @@ Compose solo de infraestructura: `docker network create nurtricenter_net` (una v
 | Outbox / Inbox (M4–M5) | No aplica |
 | JWT (S2, S6) | Emite y valida con `Jwt:Secret/Issuer/Audience`; mismos valores que los seis servicios (`JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`); claim de rol `rol`, `NameClaimType=name`, `MapInboundClaims=false`; claim `paciente_id` (S4) |
 | Matriz de roles (S3) | `matriz-roles.json`, 81 filas más ruta comodín solo admin |
-| Consul (H1) | Se registra como `api-gateway` con health check `GET /health` cada 10 s (espera de 5 s) y baja automática tras 1 minuto en estado crítico; etiquetas `nurtricenter`, `gateway` |
+| Consul (H1) | Se registra como `api-gateway` con health check `GET /health` cada 10 s (espera de 5 s) y baja automática tras 1 minuto en estado crítico; etiquetas `nurtricenter`, `gateway`. Cada `ReRegistroSegundos` comprueba que el registro siga en el agente y lo rehace si se perdió (R-1) |
 | `/health` (H2) | Comprueba Consul (líder elegido, 3 s de espera) y RabbitMQ (conexión, 3 s); cuerpo `{estado, componentes}`; 503 si alguno falla |
 | Errores (D2, D2.1, A5) | `RespuestasDeError`; 429 y 502–504 incluidos |
 | Reloj (D7) | No aplica: no hay lógica de fechas de negocio. El token usa `DateTime.UtcNow` para su expiración |

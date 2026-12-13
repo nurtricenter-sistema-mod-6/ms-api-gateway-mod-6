@@ -9,7 +9,7 @@ API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del
 ## Qué hace
 
 - **Enrutamiento por prefijo** hacia los 6 microservicios. Los servicios y sus prefijos salen de la sección `Servicios` de `appsettings.json`; las rutas con sus roles, de [`MsApiGateway/matriz-roles.json`](MsApiGateway/matriz-roles.json). El prefijo se quita antes de reenviar.
-- **Service Discovery.** Un `BackgroundService` mantiene una consulta bloqueante a Consul por servicio y actualiza YARP en caliente en cuanto cambian las instancias sanas. Con varias réplicas, balancea entre ellas y saca del balanceo la que falla en el transporte (chequeo pasivo). El Gateway también se registra en Consul (`api-gateway`).
+- **Service Discovery.** Un `BackgroundService` mantiene una consulta bloqueante a Consul por servicio y actualiza YARP en caliente en cuanto cambian las instancias sanas. Con varias réplicas, balancea entre ellas y saca del balanceo la que falla en el transporte (chequeo pasivo). El Gateway también se registra en Consul (`api-gateway`). Si Consul se reinicia, el Gateway conserva los últimos destinos sanos y cada instancia se vuelve a registrar sola (R-1).
 - **Seguridad.**
   - `POST /auth/login` emite un JWT HS256 con el rol en el claim `rol` (y `paciente_id` para el usuario paciente vinculado, `repartidor_id` para el repartidor vinculado), con el issuer y la audience de `Jwt__Issuer` / `Jwt__Audience`.
   - Cada ruta proxeada exige los roles de su fila en la matriz (ver [Matriz de roles](#matriz-de-roles)). Sin token responde **401**, con otro rol **403**, sin llegar al servicio.

@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo est�
 | S8 | Autenticación por defecto (`FallbackPolicy`); un token con más de un `rol` no tiene ningún rol: 403 `ACCESO_DENEGADO` |
 
 **Descubrimiento y salud (H).**
-- **H1**: cada servicio se registra en Consul con el nombre que usa el gateway y un check HTTP sobre `/health`.
+- **H1**: cada servicio se registra en Consul con el nombre que usa el gateway (cada instancia lo comprueba periódicamente y lo rehace si Consul lo perdió, R-1) y un check HTTP sobre `/health`.
 - **H2**: `/health` es anónimo, responde 200 o 503 con `{"estado":"DISPONIBLE"|"NO_DISPONIBLE","componentes":[{"nombre":…,"estado":…}]}`, sin descripciones. En el gateway los componentes son `consul` y `broker`.
 - **H3** (DEBERÍA, implementada): el gateway acepta `X-Correlation-Id` si cumple `^[A-Za-z0-9._-]{1,64}$` o genera uno (nunca rechaza), lo reenvía al servicio, lo devuelve en toda respuesta (errores incluidos) y lo pone en el scope de los logs. Cada servicio lo guarda en el outbox y lo publica como propiedad AMQP `correlation_id`; los consumidores lo heredan.
 

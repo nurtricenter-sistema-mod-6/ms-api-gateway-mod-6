@@ -65,9 +65,9 @@ public sealed class ActualizadorDeDestinosBackgroundService : BackgroundService
             }
             catch (Exception ex)
             {
-                // Sin Consul no hay destinos conocidos (R-1, fuera de este cambio).
-                _logger.LogWarning(ex, "[ServiceDiscovery] No se pudo consultar Consul para el servicio '{Servicio}'.", servicio.Nombre);
-                Publicar(servicio, SinDestinos);
+                // R-1: sin Consul se conservan los últimos destinos sanos; el chequeo pasivo de YARP
+                // sigue sacando del balanceo a los que fallen. Al volver se consulta desde 0.
+                _logger.LogWarning(ex, "[ServiceDiscovery] No se pudo consultar Consul para el servicio '{Servicio}'; se conservan los últimos destinos.", servicio.Nombre);
                 indice = 0;
                 try
                 {
