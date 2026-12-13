@@ -20,8 +20,8 @@ function Ok($texto) { Write-Host "   [OK] $texto" -ForegroundColor Green }
 function Falla($texto) { Write-Host "   [FALLA] $texto" -ForegroundColor Red; $script:fallos++ }
 
 # Invoca la API y devuelve @{ Status; Body } sin lanzar en 4xx/5xx.
-function Invocar([string]$Metodo, [string]$Ruta, [string]$Token, $Cuerpo, [string]$Base = $Gateway) {
-    $headers = @{}
+function Invocar([string]$Metodo, [string]$Ruta, [string]$Token, $Cuerpo, [string]$Base = $Gateway, [hashtable]$Cabeceras = @{}) {
+    $headers = @{} + $Cabeceras
     if ($Token) { $headers["Authorization"] = "Bearer $Token" }
     $parametros = @{ Method = $Metodo; Uri = "$Base$Ruta"; Headers = $headers; UseBasicParsing = $true }
     if ($null -ne $Cuerpo) {
@@ -32,16 +32,18 @@ function Invocar([string]$Metodo, [string]$Ruta, [string]$Token, $Cuerpo, [strin
         $respuesta = Invoke-WebRequest @parametros
         $cuerpo = $null
         if ($respuesta.Content) { try { $cuerpo = $respuesta.Content | ConvertFrom-Json } catch { $cuerpo = $respuesta.Content } }
-        return @{ Status = [int]$respuesta.StatusCode; Body = $cuerpo }
+        return @{ Status = [int]$respuesta.StatusCode; Body = $cuerpo; Headers = $respuesta.Headers }
     } catch [System.Net.WebException] {
         $status = 0
         $texto = $null
+        $cabecerasDeError = $null
         if ($_.Exception.Response) {
             $status = [int]$_.Exception.Response.StatusCode
+            $cabecerasDeError = $_.Exception.Response.Headers
             $lector = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
             $texto = $lector.ReadToEnd()
         }
-        return @{ Status = $status; Body = $texto }
+        return @{ Status = $status; Body = $texto; Headers = $cabecerasDeError }
     }
 }
 
@@ -300,6 +302,16 @@ foreach ($caso in @(
     $r = Invocar GET $caso.Ajena $pacienteVinculado $null
     if ($r.Status -eq 403) { Ok "El paciente leyendo lo de otro paciente en $($caso.Nombre) -> 403" } else { Falla "Lo ajeno en $($caso.Nombre) devolvió $($r.Status)" }
 }
+
+# ----------------------------------------------------------------------------------------
+Escribir-Paso "10. Correlación (H3): X-Correlation-Id de punta a punta"
+$correlacion = "e2e-" + [guid]::NewGuid().ToString("N").Substring(0, 12)
+$r = Invocar GET "/catering/calendarios/paciente/$pacienteId" $admin $null $Gateway @{ "X-Correlation-Id" = $correlacion }
+if ($r.Headers -and $r.Headers["X-Correlation-Id"] -eq $correlacion) { Ok "El gateway y ms-catering devuelven el mismo X-Correlation-Id" }
+else { Falla "La respuesta no trae X-Correlation-Id = $correlacion" }
+$r = Invocar GET "/catering/calendarios" $null $null $Gateway @{ "X-Correlation-Id" = "con espacios" }
+if ($r.Status -eq 401 -and $r.Headers -and $r.Headers["X-Correlation-Id"] -match '^[A-Za-z0-9._-]{1,64}$') { Ok "Un id inválido se reemplaza, también en un 401" }
+else { Falla "Un id inválido no se reemplazó (status $($r.Status))" }
 
 # ----------------------------------------------------------------------------------------
 Write-Host ""

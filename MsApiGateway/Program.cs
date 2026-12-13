@@ -7,6 +7,7 @@ using Yarp.ReverseProxy.Health;
 using Yarp.ReverseProxy.Transforms;
 using Microsoft.IdentityModel.Tokens;
 using MsApiGateway.Configuracion;
+using MsApiGateway.Correlacion;
 using MsApiGateway.Enrutamiento;
 using MsApiGateway.Errores;
 using MsApiGateway.Salud;
@@ -141,7 +142,10 @@ builder.Services.AddHostedService<RegistroGatewayEnConsul>();
 
 var app = builder.Build();
 
-// Primero del pipeline: traduce excepciones a {codigo, mensaje}.
+// H3: id de correlación antes que todo, así también los errores propios lo devuelven.
+app.UseMiddleware<CorrelacionMiddleware>();
+
+// Traduce excepciones a {codigo, mensaje}.
 app.UseMiddleware<ManejoDeExcepcionesMiddleware>();
 
 // Los errores que el Gateway responde sin cuerpo (401, 403, 404, 429, 502/503 de YARP)

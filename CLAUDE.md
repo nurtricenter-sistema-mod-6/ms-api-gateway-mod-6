@@ -30,6 +30,7 @@ reglas comunes del sistema que aplican al gateway están en la §4.
 - **Matriz de roles por ruta y método** en `MsApiGateway/matriz-roles.json`, copiada del código de cada servicio. Cada fila es una ruta YARP con sus métodos y la política de sus roles; lo que la matriz no declara cae en la ruta comodín del prefijo, **solo admin**. Sin token responde 401 y con un rol ajeno 403, antes de llegar al servicio. Una fila mal formada impide arrancar.
 - **`POST /auth/login`** emite el JWT con el claim `rol` y, para el usuario `paciente` vinculado, el claim **`paciente_id`**. El admin vincula en caliente con `PUT /auth/usuarios/{usuario}/paciente` (en memoria) o por configuración (`PACIENTE_DEMO_ID`). Igual para el usuario `repartidor`: `PUT /auth/usuarios/{usuario}/repartidor` agrega el claim **`repartidor_id`** desde su siguiente login. Usuarios demo en memoria, uno por rol.
 - **Service Discovery**: un `BackgroundService` mantiene, por servicio, una consulta bloqueante a Consul y actualiza YARP en caliente en cuanto cambian las instancias sanas; YARP además saca del balanceo un destino con fallos de transporte (chequeo pasivo, R-12). El gateway se registra en Consul como `api-gateway`.
+- **Correlación (H3)**: `CorrelacionMiddleware`, primero del pipeline, fija `X-Correlation-Id` en la petición reenviada y en la respuesta.
 - **Rate limit** por IP y por minuto: `login` 10 y `general` 300 (`LimitesDeTasa:{Login|General}:Permitidas`); al superarlo, 429.
 - **`GET /health`** comprueba Consul y RabbitMQ; **`GET /`** muestra el mapa de rutas. Ambos anónimos, como el login.
 - No tiene lógica de negocio, base de datos, eventos, Outbox ni Inbox.
@@ -79,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo est�
 **Descubrimiento y salud (H).**
 - **H1**: cada servicio se registra en Consul con el nombre que usa el gateway y un check HTTP sobre `/health`.
 - **H2**: `/health` es anónimo, responde 200 o 503 con `{"estado":"DISPONIBLE"|"NO_DISPONIBLE","componentes":[{"nombre":…,"estado":…}]}`, sin descripciones. En el gateway los componentes son `consul` y `broker`.
-- **H3** (recomendada): propagar `X-Correlation-Id` desde el gateway.
+- **H3** (DEBERÍA, implementada): el gateway acepta `X-Correlation-Id` si cumple `^[A-Za-z0-9._-]{1,64}$` o genera uno (nunca rechaza), lo reenvía al servicio, lo devuelve en toda respuesta (errores incluidos) y lo pone en el scope de los logs. Cada servicio lo guarda en el outbox y lo publica como propiedad AMQP `correlation_id`; los consumidores lo heredan.
 
 **Respuestas (A5).** Todo éxito es **200 con cuerpo JSON** en camelCase, nunca 201 ni 204; no se usa 422.
 

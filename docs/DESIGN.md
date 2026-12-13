@@ -172,7 +172,7 @@ Cuerpos de entrada: login `{ "usuario", "password" }`; vínculo `{ "pacienteId":
 | `/produccion/api/paquetes/{id}` | GET | admin, cocina, repartidor |
 | `/logistica/evidencias/{evidenciaId}` | GET | admin, paciente, repartidor |
 
-Reglas del pipeline, en orden: manejo de excepciones → *status code pages* → CORS → *rate limiter* → autenticación → autorización → endpoint. El limitador va antes de la autenticación para que una ráfaga sin token también cuente (R-11). La autorización por política corre antes del reenvío: sin token 401, con otro rol 403, sin tocar el servicio. Los servicios vuelven a validar token, rol y pertenencia (S2–S4).
+Reglas del pipeline, en orden: correlación (H3) → manejo de excepciones → *status code pages* → CORS → *rate limiter* → autenticación → autorización → endpoint. El limitador va antes de la autenticación para que una ráfaga sin token también cuente (R-11). La autorización por política corre antes del reenvío: sin token 401, con otro rol 403, sin tocar el servicio. Los servicios vuelven a validar token, rol y pertenencia (S2–S4).
 
 Límites de tasa (`AddRateLimiter`, ventana fija de 1 minuto por IP): `login` 10 y `general` 300 por defecto (`LimitesDeTasa:Login|General:Permitidas`); `general` se aplica a todas las rutas proxeadas. Al superarlo responde 429.
 
@@ -302,6 +302,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | D2 / A5 `ID_INVALIDO`, 400 por inexistente, 200 con cuerpo | `Program.cs` (vínculo) | `VinculoPacienteTests.Vincular_con_un_id_mal_formado_o_vacio_responde_400_ID_INVALIDO` |
 | Límite de tasa de login | `Program.cs` (`AddRateLimiter`) | `ErroresTests.Superar_el_limite_de_login_responde_429_DEMASIADAS_SOLICITUDES` |
 | Límite general antes de la autenticación (R-11) | `Program.cs` (`UseRateLimiter` antes de `UseAuthentication`) | `ErroresTests.Superar_el_limite_general_sin_token_responde_429_DEMASIADAS_SOLICITUDES` |
+| `X-Correlation-Id` válido o generado, reenviado y devuelto (H3, R-13) | `Correlacion/CorrelacionMiddleware.cs`, `Correlacion/ContextoDeCorrelacion.cs` | `CorrelacionTests` (8) |
 | H2 `/health` | `Salud/*.cs` | `SaludTests`, `AutenticacionPorDefectoTests.Los_endpoints_publicos_responden_sin_token` |
 | H1 registro en Consul | `ServiceDiscovery/RegistroGatewayEnConsul.cs` | (no verificado: sin test automatizado; se comprueba en la colección Postman) |
 
