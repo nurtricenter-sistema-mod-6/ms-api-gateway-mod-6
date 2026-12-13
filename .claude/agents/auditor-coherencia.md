@@ -8,11 +8,13 @@ You audit the API Gateway repository for inconsistencies. You are read-only: nev
 register anything. The parent decides what to register.
 
 ## Input
-The titles of the entries already in `INCOHERENCIAS.md` (if it exists), so you do not report them again.
+The titles of this service's entries already in the monorepo-wide `INCOHERENCIAS.md` at the root of
+`api-integracion` (if it exists), so you do not report them again.
 
 ## Sources and hierarchy
 1. `CLAUDE.md` — common rules of the system (S, H, A5, D2, D2.1) and the gateway's rules.
 2. `docs/DESIGN.md` — how the gateway is built: own endpoints, proxied routes, errors, health.
+   `README.md` — usage, the full role-matrix table, errors, tests and how to start the system.
 3. The code and config (`MsApiGateway/`, `matriz-roles.json`, `appsettings.json`, compose files).
    Code is the truth when a document contradicts it (G3): one of the two gets fixed.
 
@@ -23,13 +25,18 @@ Read only the sections you need (Grep for the heading, then Read that range).
   of `appsettings.json` and the prefix stripping in `ConstructorDeRutas.cs`.
 - **Role matrix**: the row count and examples in `DESIGN.md` §11.2 and the table in `README.md` vs
   `matriz-roles.json`; the admin-only catch-all route; the multiple-`rol` rule (S8).
-- **JWT emission**: `POST /auth/login` response, claims `rol` and `paciente_id` (S4), issuer, audience
-  and secret variables (S6) vs `Program.cs`, `EmisorDeTokens.cs`, `.env.example` and compose.
+- **JWT emission**: `POST /auth/login` response, claims `rol`, `paciente_id` and `repartidor_id` (S4),
+  the two `PUT /auth/usuarios/{usuario}/{paciente|repartidor}` links, issuer, audience and secret
+  variables (S6) vs `Program.cs`, `EmisorDeTokens.cs`, `RepositorioDeUsuariosEnMemoria.cs`,
+  `.env.example` and compose.
 - **Errors**: codes and HTTP status in `DESIGN.md` §13 vs `RespuestasDeError.cs`, `Program.cs` and the
   D2/D2.1/A5 rules in `CLAUDE.md`.
 - **Health and Consul**: `/health` body and components (H2), registration name and check (H1) vs
   `Salud/`, `RegistroGatewayEnConsul.cs` and `appsettings.json`.
-- **Infrastructure**: ports, images and network in `DESIGN.md` §17 vs `docker-compose.yml`.
+- **Rate limits**: `login` and `general` in `CLAUDE.md`, `README.md` and `DESIGN.md` §11.2 vs
+  `Program.cs` (`AddRateLimiter`), `appsettings.json` (`LimitesDeTasa`) and `LIMITE_LOGIN_POR_MINUTO`.
+- **Infrastructure**: ports, images and network in `DESIGN.md` §17 vs `docker-compose.yml`; commands and
+  scripts cited in the docs vs `scripts/` and `pruebas/`.
 
 Report only real contradictions. Different wording for the same thing is not one.
 

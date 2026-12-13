@@ -70,6 +70,7 @@ Este documento solo cubre el gateway; no interviene en el catálogo de eventos d
 | Política de roles | Política de autorización `roles:<r1>,<r2>` por conjunto de roles distinto |
 | Usuario demo | Cuenta fija en memoria (`UsuariosDemo`), una por rol |
 | Vínculo del paciente | Relación en memoria usuario `paciente` → `PacienteId` de BC1; se emite como claim `paciente_id` (S4) |
+| Vínculo del repartidor | Relación en memoria usuario `repartidor` → `RepartidorId` de BC6; se emite como claim `repartidor_id` (S4) |
 | Rol | Uno de `admin`, `nutricionista`, `paciente`, `cocina`, `repartidor` (`Roles.Todos`) |
 
 ## 4. Historias de usuario / casos de uso
@@ -94,7 +95,7 @@ No aplica: el gateway no tiene agregados ni entidades de negocio. Su modelo es d
 | `ClavesDeUsuarios` | `MsApiGateway/Seguridad/ClavesDeUsuarios.cs` | Contraseñas demo leídas de la configuración al arrancar (SHA-256 en memoria, comparación de tiempo constante, S6) |
 | `Roles` | `MsApiGateway/Seguridad/UsuariosDemo.cs` | Constantes y conjunto `Todos` de roles válidos |
 | `IRepositorioDeUsuarios` / `RepositorioDeUsuariosEnMemoria` | `MsApiGateway/Seguridad/` | `Validar`, `PacienteVinculado`, `VincularPaciente`, `RepartidorVinculado` y `VincularRepartidor` (devuelven `ResultadoVinculo`) sobre un `ConcurrentDictionary<string, Guid>` por tipo de vínculo |
-| `EmisorDeTokens` | `MsApiGateway/Seguridad/EmisorDeTokens.cs` | Firma el JWT (HS256) |
+| `EmisorDeTokens` | `MsApiGateway/Seguridad/EmisorDeTokens.cs` | Firma el JWT (HS256) con `sub` y `name` (el usuario), `jti`, `rol` y, con vínculo, `paciente_id` o `repartidor_id` |
 | `JwtOptions` | `MsApiGateway/Seguridad/JwtOptions.cs` | `Secret`, `Issuer`, `Audience`, `ExpiracionMinutos` (60 por defecto) |
 | `ServicioDestino` | `MsApiGateway/Configuracion/ServicioDestino.cs` | Servicio detrás del gateway |
 | `FilaMatrizRoles` | `MsApiGateway/Enrutamiento/FilaMatrizRoles.cs` | Fila de la matriz de roles |
@@ -104,7 +105,7 @@ Usuarios demo (`UsuariosDemo.Todos`), uno por rol: `admin`, `nutricionista`, `pa
 `Seguridad:Usuarios:<usuario>:Password` (compose: `CLAVE_<USUARIO>` del `.env`), guarda solo su SHA-256 y compara con
 `CryptographicOperations.FixedTimeEquals`. Si falta alguna, el gateway no arranca.
 
-Los vínculos usuario → paciente **se pierden al reiniciar** el gateway. El vínculo inicial se puede fijar por configuración (`Seguridad:Usuarios:paciente:PacienteId`, variable `Seguridad__Usuarios__paciente__PacienteId`, alimentada por `PACIENTE_DEMO_ID` en el compose).
+Los vínculos usuario → paciente y usuario → repartidor **se pierden al reiniciar** el gateway. El del paciente se puede fijar por configuración (`Seguridad:Usuarios:paciente:PacienteId`, variable `Seguridad__Usuarios__paciente__PacienteId`, alimentada por `PACIENTE_DEMO_ID` en el compose). El del repartidor solo se fija en caliente: el `RepartidorId` lo genera BC6 al registrarlo.
 
 ## 6. Invariantes
 
@@ -116,8 +117,8 @@ No aplica: no hay agregados. Las reglas de arranque y de seguridad del gateway s
 | S6 | `Jwt:Secret`, `RabbitMq:UserName`/`Password` y la contraseña de cada usuario demo son obligatorios y no tienen valor por defecto: sin ellos el gateway no arranca (R-8) | `MsApiGateway/Program.cs`, `MsApiGateway/Seguridad/ClavesDeUsuarios.cs` |
 | S3 | Cada fila de la matriz declara métodos, roles conocidos y un prefijo de servicio existente; si no, no arranca | `MsApiGateway/Enrutamiento/ConstructorDeRutas.cs` (`Validar`, `ServicioDe`) |
 | S8 | Un token con más de un claim `rol` se responde 403, aunque uno sea `admin` | `MsApiGateway/Program.cs` (`RequireAssertion`) |
-| S4 | `paciente_id` solo se emite para el rol `paciente` con un vínculo no vacío | `MsApiGateway/Seguridad/EmisorDeTokens.cs` |
-| Vínculo | Solo un usuario con rol `paciente` admite vínculo; un `PacienteId` de configuración inválido impide el arranque | `RepositorioDeUsuariosEnMemoria.cs` |
+| S4 | `paciente_id` solo se emite para el rol `paciente` y `repartidor_id` solo para el rol `repartidor`, con un vínculo no vacío | `MsApiGateway/Seguridad/EmisorDeTokens.cs` |
+| Vínculo | Solo un usuario con rol `paciente` admite vínculo de paciente y solo uno con rol `repartidor` admite vínculo de repartidor; un `PacienteId` de configuración inválido o en un usuario que no es paciente impide el arranque | `RepositorioDeUsuariosEnMemoria.cs` |
 
 ## 7. Máquinas de estado
 
@@ -149,18 +150,20 @@ Autenticación (S2/S8): el gateway define una `FallbackPolicy` con usuario auten
 |---|---|---|---|---|
 | GET | `/` | anónimo | `{servicio, descripcion, consulUi, rabbitMqUi, login, rutas[]}` informativo | — |
 | GET | `/health` | anónimo | `{estado: DISPONIBLE|NO_DISPONIBLE, componentes[{nombre: consul|broker, estado}]}` (H2) | 503 si Consul o RabbitMQ fallan |
-| POST | `/auth/login` | anónimo, límite `login` | `{accessToken, tokenType: "Bearer", expiraEn, usuario, rol, pacienteId}` | 401 `CREDENCIALES_INVALIDAS`; 400 `SOLICITUD_INVALIDA` (JSON ilegible); 415; 429 |
+| POST | `/auth/login` | anónimo, límite `login` | `{accessToken, tokenType: "Bearer", expiraEn, usuario, rol, pacienteId, repartidorId}` | 401 `CREDENCIALES_INVALIDAS`; 400 `SOLICITUD_INVALIDA` (JSON ilegible); 415; 429 |
 | PUT | `/auth/usuarios/{usuario}/paciente` | `admin` | `{usuario, rol: "paciente", pacienteId}` | 400 `ID_INVALIDO`; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_PACIENTE`; 400 `SOLICITUD_INVALIDA`; 401; 403 |
+| PUT | `/auth/usuarios/{usuario}/repartidor` | `admin` | `{usuario, rol: "repartidor", repartidorId}` | 400 `ID_INVALIDO`; 400 `USUARIO_NO_ENCONTRADO`; 409 `USUARIO_NO_ES_REPARTIDOR`; 401; 403 |
 
-Cuerpos de entrada: login `{ "usuario", "password" }`; vínculo `{ "pacienteId": "<guid>" }`. Un `pacienteId` ausente, mal formado o `Guid.Empty` es `ID_INVALIDO` (`Guid.TryParse`, nunca `Parse`).
+Cuerpos de entrada: login `{ "usuario", "password" }`; vínculos `{ "pacienteId": "<guid>" }` y `{ "repartidorId": "<guid>" }`. Un id ausente, mal formado o `Guid.Empty` es `ID_INVALIDO` (`Guid.TryParse`, nunca `Parse`). En el login, `pacienteId` y `repartidorId` valen `null` sin vínculo. El token vence a los `Jwt:ExpiracionMinutos` (60).
 
 ### 11.2 Rutas proxeadas
 
-`MsApiGateway/matriz-roles.json` contiene **81 filas**: pacientes 8, plan-nutricional 24, contratos 11, catering 12, produccion 11, logistica 15. Cada fila es una ruta YARP (`<servicio>-matriz-NNN`) con sus métodos y la política de sus roles. Lo que no figura cae en la ruta comodín del prefijo, solo `admin`. Ejemplos representativos (la matriz completa es el archivo JSON, copiado del código de cada servicio, G3):
+`MsApiGateway/matriz-roles.json` contiene **82 filas**: pacientes 9, plan-nutricional 24, contratos 11, catering 12, produccion 11, logistica 15. Cada fila es una ruta YARP (`<servicio>-matriz-NNN`) con sus métodos y la política de sus roles. Lo que no figura cae en la ruta comodín del prefijo, solo `admin`. Ejemplos representativos (la matriz completa es el archivo JSON, copiado del código de cada servicio, G3):
 
 | Ruta pública | Métodos | Roles |
 |---|---|---|
 | `/pacientes/api/pacientes/{id}` | GET | admin, nutricionista, paciente |
+| `/pacientes/api/pacientes/{id}/entregas` | GET | admin, nutricionista, paciente |
 | `/pacientes/api/pacientes/{id}/asignar-nutricionista` | POST | admin |
 | `/plan-nutricional/planes/{plan_id}/estado` | PATCH | admin, nutricionista |
 | `/contratos/api/pacientes/{pacienteId}/facturas` | GET | admin, paciente |
@@ -170,7 +173,7 @@ Cuerpos de entrada: login `{ "usuario", "password" }`; vínculo `{ "pacienteId":
 
 Reglas del pipeline, en orden: correlación (H3) → manejo de excepciones → *status code pages* → CORS → *rate limiter* → autenticación → autorización → endpoint. El limitador va antes de la autenticación para que una ráfaga sin token también cuente (R-11). La autorización por política corre antes del reenvío: sin token 401, con otro rol 403, sin tocar el servicio. Los servicios vuelven a validar token, rol y pertenencia (S2–S4).
 
-Límites de tasa (`AddRateLimiter`, ventana fija de 1 minuto por IP): `login` 10 y `general` 300 por defecto (`LimitesDeTasa:Login|General:Permitidas`). El compose sube `login` a 60 (`LIMITE_LOGIN_POR_MINUTO`): el e2e hace 8 logins por corrida y con 10 no se podía repetir dentro del mismo minuto (P2); `general` se aplica a todas las rutas proxeadas. Al superarlo responde 429.
+Límites de tasa (`AddRateLimiter`, ventana fija de 1 minuto por IP): `login` 10 y `general` 300 por defecto (`LimitesDeTasa:Login|General:Permitidas`). El compose sube `login` a 60 (`LIMITE_LOGIN_POR_MINUTO`): el e2e hace 8 logins por corrida y con 10 no se puede repetir dentro del mismo minuto (P2). `general` se aplica a todas las rutas proxeadas (filas de la matriz y comodines); `/`, `/health` y los `PUT /auth/usuarios/...` no tienen límite. Al superarlo responde 429.
 
 ## 12. Flujos principales
 
@@ -220,13 +223,6 @@ Si el cluster no tiene destinos sanos, YARP responde 503 y el gateway lo complet
 
 Límites: con una sola instancia, el chequeo pasivo no cambia nada (YARP la sigue usando por su política *HealthyOrPanic*), y una solicitud en curso cuando el servicio cae recibe 502 `SERVICIO_NO_DISPONIBLE`, porque YARP no reintenta. Si Consul no responde, el gateway conserva los últimos destinos sanos (YARP y su chequeo pasivo siguen actuando) y reintenta cada `IntervaloSegundos` (R-1). Al volver un Consul reiniciado y vacío, publica 0 destinos hasta que los servicios se re-registren (≤ 10 s más un check). Tests: `DescubrimientoTests`.
 
-Medición real (2026-12-12): Consul del compose, gateway en el host y una instancia de prueba con el check de cada versión, contando el tiempo hasta que el gateway pasa de 502 a 503:
-
-| Caso | Antes (sondeo de 10 s, check de 10 s) | Ahora |
-|---|---|---|
-| Caída sin baja en Consul | 9,8 a 10,1 s (peor caso teórico, unos 25 s) | 3,8 a 5,1 s |
-| Apagado ordenado (baja en Consul) | 9,9 a 10,0 s | 0,2 a 0,3 s, sin ningún 502 |
-
 ## 13. Catálogo de errores
 
 Los errores que produce el propio gateway salen con `{ "codigo", "mensaje" }`. Los genéricos son los del catálogo D2.1 (resumido en [`CLAUDE.md`](../CLAUDE.md)); `RespuestasDeError.PorStatus` (`MsApiGateway/Errores/RespuestasDeError.cs`) los asigna por status cuando la respuesta sale sin cuerpo.
@@ -249,7 +245,7 @@ Códigos propios de los endpoints de `/auth`:
 | Código | HTTP | Mensaje | Caso |
 |---|---|---|---|
 | `CREDENCIALES_INVALIDAS` | 401 | Usuario o contraseña incorrectos. | Login con credenciales que no coinciden |
-| `ID_INVALIDO` | 400 | El identificador 'pacienteId' no tiene un formato válido. | `pacienteId` ausente, mal formado o vacío |
+| `ID_INVALIDO` | 400 | El identificador 'pacienteId' (o 'repartidorId') no tiene un formato válido. | `pacienteId` o `repartidorId` ausente, mal formado o vacío |
 | `USUARIO_NO_ENCONTRADO` | 400 | No existe el usuario '{usuario}'. | Vincular un usuario que no existe |
 | `USUARIO_NO_ES_PACIENTE` | 409 | El usuario '{usuario}' no tiene rol paciente. | Vincular un usuario con otro rol |
 | `USUARIO_NO_ES_REPARTIDOR` | 409 | El usuario '{usuario}' no tiene rol repartidor. | Vincular como repartidor un usuario con otro rol |
@@ -258,7 +254,7 @@ Una respuesta de error que ya trae cuerpo, o una sin cuerpo que viene de un serv
 
 ## 14. Persistencia
 
-No aplica: el gateway no tiene base de datos, Outbox ni Inbox. Todo su estado está en memoria: vínculos usuario → paciente (se pierden al reiniciar), configuración YARP (`InMemoryConfigProvider`, actualizada por `ActualizadorDeDestinosBackgroundService`) y límites de tasa. No guarda fechas de auditoría.
+No aplica: el gateway no tiene base de datos, Outbox ni Inbox. Todo su estado está en memoria: vínculos usuario → paciente y usuario → repartidor (se pierden al reiniciar), configuración YARP (`InMemoryConfigProvider`, actualizada por `ActualizadorDeDestinosBackgroundService`) y límites de tasa. No guarda fechas de auditoría.
 
 ## 15. Plan de pruebas
 
@@ -274,15 +270,18 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | `SecretosTests.cs` | S6 (R-8): sin `Jwt:Secret`, sin las credenciales de RabbitMQ o sin la contraseña de un usuario demo no arranca; las claves del código anterior ya no entran. Los secretos de prueba viven en `Infraestructura/SecretosDePrueba.cs` |
 | `SaludTests.cs` | `/health` 200 y 503 por Consul o broker caídos, componentes sin descripciones, comprobaciones reales |
 | `CatalogoDeErroresTests.cs` | Códigos y mensajes de `PorStatus`; 415 en el login |
+| `CorrelacionTests.cs` | H3: id válido devuelto, generado si falta, reemplazado si es inválido, presente en un 401, el mismo que recibe el servicio y sin duplicar la cabecera |
+| `DescubrimientoTests.cs` | R-12: un cambio en Consul llega a YARP sin esperar, sin cambios no se reconstruye, con Consul caído se conservan los destinos, chequeo pasivo |
+| `MantenedorDeRegistroTests.cs` | R-1: re-registro si Consul perdió el registro, nada si sigue vigente, no se rinde con Consul caído |
 
 | Capa | Cómo se ejecuta |
 |---|---|
 | Unitarias y de integración del gateway | `dotnet test` desde `ms-api-gateway/` |
 | Punta a punta (sistema levantado) | `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1` (Windows) o `pwsh -File pruebas/flujo-e2e.ps1` (macOS y Linux) |
 | Sonda cruzada del estándar de respuestas | `powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1` |
-| Colección Postman | `pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` con `NUR-TRICENTER-Local.postman_environment.json` |
+| Colección Postman | `pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` con `local.postman_environment.json` (lo escribe `scripts/generar-env.ps1` desde la plantilla `NUR-TRICENTER-Local.postman_environment.json`, sin claves) |
 
-`flujo-e2e.ps1` recorre el flujo completo solo por el gateway. `sonda-cruzada.ps1` envía las mismas entradas inválidas a los seis servicios y comprueba respuestas idénticas (400 `ID_INVALIDO`, `<ENTIDAD>_NO_ENCONTRADO`, 403, `SOLICITUD_INVALIDA`, 415, 404) y que ninguna sea 5xx. La colección Postman agrupa «Infraestructura viva», «Seguridad», «Flujo de negocio por eventos» y otras carpetas hasta la defensa. Los tests de integración no necesitan Docker: usan dobles de Consul y del destino.
+`flujo-e2e.ps1` recorre el flujo completo solo por el gateway (pasos 0 a 10, detallados en el [README](../README.md#pruebas)): incluye la espera del asesoramiento antes del plan, el plan sin asesoramiento → 400 `ASESORAMIENTO_NO_HABILITADO`, el historial de entregas del paciente, la pertenencia (S4) y la correlación (H3). Las claves demo las toma `pruebas/secretos.ps1` de `CLAVE_<USUARIO>` (variable de entorno o `.env`). `sonda-cruzada.ps1` envía las mismas entradas inválidas a los seis servicios y al gateway y comprueba respuestas idénticas (400 `ID_INVALIDO`, `<ENTIDAD>_NO_ENCONTRADO`, 403, `SOLICITUD_INVALIDA`, 415, 404) y que ninguna sea 5xx. La colección Postman tiene las carpetas 00 «Infraestructura viva», 01 «Seguridad», 02 «Flujo de negocio por eventos» (mismo flujo que el e2e), 03 «el paciente modifica su calendario», 04 «incidencia de entrega → día de reposición», 05 «Transactional Outbox» (manual) y 06 «Consultas para mostrar en vivo». Los tests de integración no necesitan Docker: usan dobles de Consul y del destino.
 
 ## 16. Trazabilidad
 
@@ -300,9 +299,9 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | D2 / A5 `ID_INVALIDO`, 400 por inexistente, 200 con cuerpo | `Program.cs` (vínculo) | `VinculoPacienteTests.Vincular_con_un_id_mal_formado_o_vacio_responde_400_ID_INVALIDO` |
 | Límite de tasa de login | `Program.cs` (`AddRateLimiter`) | `ErroresTests.Superar_el_limite_de_login_responde_429_DEMASIADAS_SOLICITUDES` |
 | Límite general antes de la autenticación (R-11) | `Program.cs` (`UseRateLimiter` antes de `UseAuthentication`) | `ErroresTests.Superar_el_limite_general_sin_token_responde_429_DEMASIADAS_SOLICITUDES` |
-| `X-Correlation-Id` válido o generado, reenviado y devuelto (H3, R-13) | `Correlacion/CorrelacionMiddleware.cs`, `Correlacion/ContextoDeCorrelacion.cs` | `CorrelacionTests` (8) |
+| `X-Correlation-Id` válido o generado, reenviado y devuelto (H3, R-13) | `Correlacion/CorrelacionMiddleware.cs`, `Correlacion/ContextoDeCorrelacion.cs` | `CorrelacionTests` |
 | H2 `/health` | `Salud/*.cs` | `SaludTests`, `AutenticacionPorDefectoTests.Los_endpoints_publicos_responden_sin_token` |
-| H1 registro en Consul y re-registro (R-1) | `ServiceDiscovery/RegistroGatewayEnConsul.cs`, `ServiceDiscovery/MantenedorDeRegistro.cs` | `MantenedorDeRegistroTests` (3); el registro real se comprueba en la colección Postman |
+| H1 registro en Consul y re-registro (R-1) | `ServiceDiscovery/RegistroGatewayEnConsul.cs`, `ServiceDiscovery/MantenedorDeRegistro.cs` | `MantenedorDeRegistroTests`; el registro real se comprueba en la colección Postman |
 
 ## 17. Guía de ejecución
 
@@ -350,13 +349,16 @@ Compose solo de infraestructura: `docker network create nurtricenter_net` (una v
 | Los errores sin cuerpo se completan, los que traen cuerpo se reenvían | El cliente ve un único formato sin que el gateway reescriba errores de negocio (D2) |
 | Un token con varios `rol` es 403 | Mismo criterio que los demás servicios (S8); nunca se toma el rol más alto |
 | Vínculo del paciente en memoria, fijable por configuración | Suficiente para la defensa; el claim `paciente_id` lo emite el gateway (S4) |
+| Vínculo del repartidor solo en caliente | El `RepartidorId` lo genera BC6 al registrarlo; no se conoce al desplegar |
+| Rutas fijas `/<servicio>/**`, no generadas desde Consul | Decisión de alcance: Consul solo resuelve destinos |
+| La emisión de tokens se queda en el gateway (S7) | Decisión de alcance |
 | `/health` abre una conexión nueva al broker | El gateway no mantiene conexión de mensajería |
 | Usuarios demo en memoria, HS256 con secreto compartido | En producción vendrían de un Identity Provider |
 
 ## 19. Desviaciones conocidas
 
-- **Secretos de la demo en la historia de git.** Hasta R-8 (2026-12-13) el secreto JWT, las claves demo y las credenciales de RabbitMQ tenían valores fijos en el repositorio. Ya no se usan: los actuales son aleatorios y viven en `.env` sin versionar. La historia no se reescribe.
-- **Vínculos usuario → paciente en memoria.** Se pierden al reiniciar el gateway (§5).
+- **Secretos de la demo en la historia de git.** Commits anteriores a R-8 contienen el secreto JWT, las claves demo y las credenciales de RabbitMQ de entonces. Ya no se usan: los actuales son aleatorios y viven en `.env` sin versionar. La historia no se reescribe.
+- **Vínculos usuario → paciente y usuario → repartidor en memoria.** Se pierden al reiniciar el gateway (§5).
 
 ## 20. Fuera de alcance
 
@@ -371,8 +373,8 @@ Compose solo de infraestructura: `docker network create nurtricenter_net` (una v
 |---|---|
 | Broker (`nurtricenter.events`, colas `<servicio>.eventos`, DLX/DLQ, M2–M3) | No aplica: no publica ni consume. Solo comprueba la conexión en `/health` |
 | Outbox / Inbox (M4–M5) | No aplica |
-| JWT (S2, S6) | Emite y valida con `Jwt:Secret/Issuer/Audience`; mismos valores que los seis servicios (`JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`); claim de rol `rol`, `NameClaimType=name`, `MapInboundClaims=false`; claim `paciente_id` (S4) |
-| Matriz de roles (S3) | `matriz-roles.json`, 81 filas más ruta comodín solo admin |
+| JWT (S2, S6) | Emite y valida con `Jwt:Secret/Issuer/Audience`; mismos valores que los seis servicios (`JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`); claim de rol `rol`, `NameClaimType=name`, `MapInboundClaims=false`, tolerancia de reloj de 30 s; claims `paciente_id` y `repartidor_id` (S4) |
+| Matriz de roles (S3) | `matriz-roles.json`, 82 filas más ruta comodín solo admin |
 | Consul (H1) | Se registra como `api-gateway` con health check `GET /health` cada 10 s (espera de 5 s) y baja automática tras 1 minuto en estado crítico; etiquetas `nurtricenter`, `gateway`. Cada `ReRegistroSegundos` comprueba que el registro siga en el agente y lo rehace si se perdió (R-1) |
 | `/health` (H2) | Comprueba Consul (líder elegido, 3 s de espera) y RabbitMQ (conexión, 3 s); cuerpo `{estado, componentes}`; 503 si alguno falla |
 | Errores (D2, D2.1, A5) | `RespuestasDeError`; 429 y 502–504 incluidos |
