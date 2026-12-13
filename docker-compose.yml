@@ -32,7 +32,10 @@ services:
       - "5672:5672"
       - "15672:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # Como usuario rabbitmq: si el chequeo corre antes de que el broker cree .erlang.cookie,
+      # el CLI lo crea él; como root, el broker después no puede leerlo (eacces) y se cae.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+      start_period: 30s
       interval: 10s
       timeout: 10s
       retries: 10
