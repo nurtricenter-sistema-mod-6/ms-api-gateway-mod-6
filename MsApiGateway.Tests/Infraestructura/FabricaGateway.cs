@@ -22,7 +22,14 @@ public sealed class FabricaGateway : WebApplicationFactory<Program>
         // Los tests de la matriz hacen cientos de solicitudes desde la misma "IP".
         ["LimitesDeTasa:General:Permitidas"] = "100000",
         ["LimitesDeTasa:Login:Permitidas"] = "100000",
+        ["Jwt:Secret"] = SecretosDePrueba.Jwt,
     };
+
+    public FabricaGateway()
+    {
+        foreach (var (usuario, clave) in SecretosDePrueba.Claves)
+            _ajustes[$"Seguridad:Usuarios:{usuario}:Password"] = clave;
+    }
 
     public DescubrimientoFalso Descubrimiento { get; } = new();
     public HttpMessageHandler? DestinoFalso { get; set; }
@@ -34,6 +41,13 @@ public sealed class FabricaGateway : WebApplicationFactory<Program>
     public FabricaGateway ConAjuste(string clave, string valor)
     {
         _ajustes[clave] = valor;
+        return this;
+    }
+
+    /// <summary>Quita un ajuste de los tests para comprobar que el Gateway no arranca sin él (S6).</summary>
+    public FabricaGateway SinAjuste(string clave)
+    {
+        _ajustes.Remove(clave);
         return this;
     }
 

@@ -37,7 +37,7 @@ public sealed class VinculoRepartidorTests
         await using var fabrica = new FabricaGateway();
 
         // Act
-        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "repartidor", "repartidor123");
+        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "repartidor", SecretosDePrueba.Claves["repartidor"]);
 
         // Assert
         Assert.Equal("repartidor", claims["rol"]);
@@ -52,7 +52,7 @@ public sealed class VinculoRepartidorTests
 
         // Act
         var vinculo = await VincularAsync(fabrica, "repartidor", CuerpoVinculo(RepartidorId));
-        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "repartidor", "repartidor123");
+        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "repartidor", SecretosDePrueba.Claves["repartidor"]);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, vinculo.StatusCode);

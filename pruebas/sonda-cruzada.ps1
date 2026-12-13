@@ -15,6 +15,7 @@ param([string]$Gateway = "http://localhost:5000")
 
 $ErrorActionPreference = "Stop"
 $script:fallos = 0
+. (Join-Path $PSScriptRoot "secretos.ps1")
 $script:casos = 0
 
 Add-Type -AssemblyName System.Net.Http
@@ -59,7 +60,7 @@ function Login([string]$Usuario, [string]$Password) {
     return ($r.Texto | ConvertFrom-Json).accessToken
 }
 
-$admin = Login "admin" "admin123"
+$admin = Login "admin" (Obtener-Clave "admin")
 $malFormado = "no-es-un-guid"
 $inexistente = [guid]::NewGuid().ToString()
 
@@ -96,7 +97,7 @@ $propio = [guid]::NewGuid().ToString()
 $ajeno = [guid]::NewGuid().ToString()
 $r = Enviar PUT "/auth/usuarios/paciente/paciente" $admin "{`"pacienteId`":`"$propio`"}"
 if ($r.Status -ne 200) { throw "Vincular el usuario paciente devolvió $($r.Status): $($r.Texto)" }
-$paciente = Login "paciente" "paciente123"
+$paciente = Login "paciente" (Obtener-Clave "paciente")
 foreach ($ruta in "/pacientes/api/pacientes/$ajeno", "/contratos/api/pacientes/$ajeno/facturas",
     "/catering/calendarios/paciente/$ajeno", "/plan-nutricional/planes/paciente/$ajeno") {
     Esperar "recurso ajeno $ruta" (Enviar GET $ruta $paciente) 403 "ACCESO_DENEGADO"

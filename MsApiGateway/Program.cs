@@ -79,6 +79,8 @@ builder.Services.AddAuthorization(options =>
             .RequireAssertion(ctx => ctx.User.FindAll("rol").Count() == 1));
 });
 builder.Services.AddSingleton<EmisorDeTokens>();
+// S6: las contraseñas demo se leen al arrancar; si falta una, el Gateway no arranca.
+builder.Services.AddSingleton(ClavesDeUsuarios.Desde(builder.Configuration));
 builder.Services.AddSingleton<IRepositorioDeUsuarios, RepositorioDeUsuariosEnMemoria>();
 
 // --- Rate limiting -----------------------------------------------------------------------
@@ -171,7 +173,7 @@ app.MapGet("/", (IReadOnlyList<ServicioDestino> destinos) => Results.Ok(new
     descripcion = "Enruta por prefijo hacia cada microservicio; los destinos se resuelven dinámicamente vía Consul (Service Discovery). Cada ruta exige el JWT de POST /auth/login y los roles de matriz-roles.json.",
     consulUi = "http://localhost:8500/ui",
     rabbitMqUi = "http://localhost:15672",
-    login = "POST /auth/login { \"usuario\": \"admin\", \"password\": \"admin123\" }",
+    login = "POST /auth/login { \"usuario\": \"admin\", \"password\": \"<Seguridad__Usuarios__admin__Password>\" }",
     rutas = destinos.Select(d => $"{d.Prefijo}/{{**ruta}} -> {d.Nombre} (resuelto vía Consul)"),
 })).AllowAnonymous();
 

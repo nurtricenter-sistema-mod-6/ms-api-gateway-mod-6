@@ -7,3 +7,6 @@
 **/*.user
 **/TestResults/
 pacts/
+# S6: ni secretos ni configuración de desarrollo dentro de la imagen.
+.env
+**/appsettings.Development.json

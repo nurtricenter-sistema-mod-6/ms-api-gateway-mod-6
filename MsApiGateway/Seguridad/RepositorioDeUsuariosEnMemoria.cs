@@ -12,9 +12,11 @@ public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
 {
     private readonly ConcurrentDictionary<string, Guid> _vinculos = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Guid> _repartidores = new(StringComparer.Ordinal);
+    private readonly ClavesDeUsuarios _claves;
 
-    public RepositorioDeUsuariosEnMemoria(IConfiguration configuration)
+    public RepositorioDeUsuariosEnMemoria(IConfiguration configuration, ClavesDeUsuarios claves)
     {
+        _claves = claves;
         foreach (var usuario in UsuariosDemo.Todos)
         {
             var valor = configuration[$"Seguridad:Usuarios:{usuario.Usuario}:PacienteId"];
@@ -32,7 +34,7 @@ public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
     }
 
     public UsuariosDemo.UsuarioDemo? Validar(string? usuario, string? password) =>
-        UsuariosDemo.Todos.FirstOrDefault(u => u.Usuario == usuario && u.Password == password);
+        UsuariosDemo.Todos.FirstOrDefault(u => u.Usuario == usuario && _claves.Coincide(u.Usuario, password));
 
     public Guid? PacienteVinculado(string usuario) =>
         _vinculos.TryGetValue(usuario, out var pacienteId) ? pacienteId : null;

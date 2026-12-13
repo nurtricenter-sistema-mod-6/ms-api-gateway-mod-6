@@ -179,10 +179,10 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
         // Arrange
         await using var fabrica = new FabricaGateway().ConAjuste("LimitesDeTasa:Login:Permitidas", "1");
         var cliente = fabrica.CreateClient();
-        await cliente.PostAsync("/auth/login", Json("{\"usuario\":\"admin\",\"password\":\"admin123\"}"));
+        await cliente.PostAsync("/auth/login", Json("{\"usuario\":\"admin\",\"password\":\"" + SecretosDePrueba.Claves["admin"] + "\"}"));
 
         // Act
-        var respuesta = await cliente.PostAsync("/auth/login", Json("{\"usuario\":\"admin\",\"password\":\"admin123\"}"));
+        var respuesta = await cliente.PostAsync("/auth/login", Json("{\"usuario\":\"admin\",\"password\":\"" + SecretosDePrueba.Claves["admin"] + "\"}"));
 
         // Assert
         Assert.Equal(HttpStatusCode.TooManyRequests, respuesta.StatusCode);
@@ -213,7 +213,7 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
         await using var fabrica = new FabricaGateway { Usuarios = new UsuariosQueFallan() };
 
         // Act
-        var respuesta = await fabrica.CreateClient().PostAsync("/auth/login", Json("{\"usuario\":\"admin\",\"password\":\"admin123\"}"));
+        var respuesta = await fabrica.CreateClient().PostAsync("/auth/login", Json("{\"usuario\":\"admin\",\"password\":\"" + SecretosDePrueba.Claves["admin"] + "\"}"));
 
         // Assert
         Assert.Equal(HttpStatusCode.InternalServerError, respuesta.StatusCode);

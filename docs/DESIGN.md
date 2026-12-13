@@ -90,7 +90,8 @@ No aplica: el gateway no tiene agregados ni entidades de negocio. Su modelo es d
 
 | Elemento | Archivo | Descripción |
 |---|---|---|
-| `UsuarioDemo(Usuario, Password, Rol)` | `MsApiGateway/Seguridad/UsuariosDemo.cs` | Catálogo fijo de cinco usuarios (ver tabla) |
+| `UsuarioDemo(Usuario, Rol)` | `MsApiGateway/Seguridad/UsuariosDemo.cs` | Catálogo fijo de cinco usuarios, sin contraseñas |
+| `ClavesDeUsuarios` | `MsApiGateway/Seguridad/ClavesDeUsuarios.cs` | Contraseñas demo leídas de la configuración al arrancar (SHA-256 en memoria, comparación de tiempo constante, S6) |
 | `Roles` | `MsApiGateway/Seguridad/UsuariosDemo.cs` | Constantes y conjunto `Todos` de roles válidos |
 | `IRepositorioDeUsuarios` / `RepositorioDeUsuariosEnMemoria` | `MsApiGateway/Seguridad/` | `Validar`, `PacienteVinculado`, `VincularPaciente`, `RepartidorVinculado` y `VincularRepartidor` (devuelven `ResultadoVinculo`) sobre un `ConcurrentDictionary<string, Guid>` por tipo de vínculo |
 | `EmisorDeTokens` | `MsApiGateway/Seguridad/EmisorDeTokens.cs` | Firma el JWT (HS256) |
@@ -98,15 +99,10 @@ No aplica: el gateway no tiene agregados ni entidades de negocio. Su modelo es d
 | `ServicioDestino` | `MsApiGateway/Configuracion/ServicioDestino.cs` | Servicio detrás del gateway |
 | `FilaMatrizRoles` | `MsApiGateway/Enrutamiento/FilaMatrizRoles.cs` | Fila de la matriz de roles |
 
-Usuarios demo (`UsuariosDemo.Todos`):
-
-| Usuario | Contraseña | Rol |
-|---|---|---|
-| `admin` | `admin123` | `admin` |
-| `nutricionista` | `nutri123` | `nutricionista` |
-| `paciente` | `paciente123` | `paciente` |
-| `cocina` | `cocina123` | `cocina` |
-| `repartidor` | `repartidor123` | `repartidor` |
+Usuarios demo (`UsuariosDemo.Todos`), uno por rol: `admin`, `nutricionista`, `paciente`, `cocina` y `repartidor`
+(usuario = rol). Las contraseñas no están en el código (S6, R-8): `ClavesDeUsuarios.Desde` las lee al arrancar de
+`Seguridad:Usuarios:<usuario>:Password` (compose: `CLAVE_<USUARIO>` del `.env`), guarda solo su SHA-256 y compara con
+`CryptographicOperations.FixedTimeEquals`. Si falta alguna, el gateway no arranca.
 
 Los vínculos usuario → paciente **se pierden al reiniciar** el gateway. El vínculo inicial se puede fijar por configuración (`Seguridad:Usuarios:paciente:PacienteId`, variable `Seguridad__Usuarios__paciente__PacienteId`, alimentada por `PACIENTE_DEMO_ID` en el compose).
 
@@ -117,7 +113,7 @@ No aplica: no hay agregados. Las reglas de arranque y de seguridad del gateway s
 | Código | Regla | Dónde se aplica |
 |---|---|---|
 | S2 | El JWT se valida siempre (issuer, audience, expiración y firma; tolerancia de 30 s) | `MsApiGateway/Program.cs` (`AddJwtBearer`) |
-| S6 | `Jwt:Secret` es obligatorio: sin él el gateway no arranca | `MsApiGateway/Program.cs` |
+| S6 | `Jwt:Secret` y la contraseña de cada usuario demo son obligatorios y no tienen valor por defecto: sin ellos el gateway no arranca (R-8) | `MsApiGateway/Program.cs`, `MsApiGateway/Seguridad/ClavesDeUsuarios.cs` |
 | S3 | Cada fila de la matriz declara métodos, roles conocidos y un prefijo de servicio existente; si no, no arranca | `MsApiGateway/Enrutamiento/ConstructorDeRutas.cs` (`Validar`, `ServicioDe`) |
 | S8 | Un token con más de un claim `rol` se responde 403, aunque uno sea `admin` | `MsApiGateway/Program.cs` (`RequireAssertion`) |
 | S4 | `paciente_id` solo se emite para el rol `paciente` con un vínculo no vacío | `MsApiGateway/Seguridad/EmisorDeTokens.cs` |
@@ -275,6 +271,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | `ErroresTests.cs` | 401, 403, 404, 400, 429, 500, 502/503, pase de errores del servicio sin tocar |
 | `VinculoPacienteTests.cs` | Claim `paciente_id`, 200/400/409 del vínculo, solo el admin vincula |
 | `VinculoRepartidorTests.cs` | Claim `repartidor_id`, 200/400/409 del vínculo, solo el admin vincula |
+| `SecretosTests.cs` | S6 (R-8): sin `Jwt:Secret` o sin la contraseña de un usuario demo no arranca; las claves del código anterior ya no entran. Los secretos de prueba viven en `Infraestructura/SecretosDePrueba.cs` |
 | `SaludTests.cs` | `/health` 200 y 503 por Consul o broker caídos, componentes sin descripciones, comprobaciones reales |
 | `CatalogoDeErroresTests.cs` | Códigos y mensajes de `PorStatus`; 415 en el login |
 
@@ -294,6 +291,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | S1 entrada única / enrutamiento por prefijo | `Enrutamiento/ConstructorDeRutas.cs`, `Program.cs` | `MatrizDeRolesTests.El_proxy_quita_el_prefijo_del_servicio` |
 | S8 autenticación por defecto | `Program.cs` (`FallbackPolicy`, `AllowAnonymous`) | `AutenticacionPorDefectoTests` |
 | S2 / S6 JWT común | `Program.cs`, `Seguridad/JwtOptions.cs` | `ErroresTests.Sin_token_responde_401_NO_AUTENTICADO` |
+| S6 sin secretos por defecto (R-8) | `Program.cs`, `Seguridad/ClavesDeUsuarios.cs` | `SecretosTests` (5: sin `Jwt:Secret` o sin una clave demo no arranca; la clave configurada entra y las del código anterior no) |
 | S4 claim `paciente_id` | `Seguridad/EmisorDeTokens.cs` | `VinculoPacienteTests.El_admin_vincula_al_paciente_y_el_login_emite_paciente_id` |
 | S4 claim `repartidor_id` | `Seguridad/EmisorDeTokens.cs` | `VinculoRepartidorTests.El_admin_vincula_al_repartidor_y_el_login_emite_repartidor_id` |
 | S3 matriz de roles | `matriz-roles.json`, `ConstructorDeRutas.cs` | `MatrizDeRolesTests.Cada_fila_sin_token_responde_401`, `Cada_fila_con_un_rol_ajeno_responde_403` |
@@ -308,14 +306,17 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 
 ## 17. Guía de ejecución
 
-**Variables de entorno** (`.env.example`; los mismos valores que los seis servicios, S6):
+**Variables de entorno** (`.env`, sin versionar; `.env.example` solo trae marcadores y `scripts/generar-env.ps1` lo
+genera con valores aleatorios para los 7 repositorios). Los secretos no tienen valor por defecto: el compose usa
+`${VAR:?…}` y falla si falta uno (S6, R-8). Compartidas con los seis servicios: `JWT_*` y `RABBITMQ_*`.
 
 | Variable | Valor por defecto | Uso |
 |---|---|---|
-| `JWT_SECRET` | `nurtricenter-secreto-compartido-2026` | `Jwt__Secret` |
+| `JWT_SECRET` | — (obligatoria, ≥ 32 bytes) | `Jwt__Secret` |
 | `JWT_ISSUER` | `nurtricenter-gateway` | `Jwt__Issuer` |
 | `JWT_AUDIENCE` | `nurtricenter-api` | `Jwt__Audience` |
-| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | `guest` / `guest` | Broker y health check |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | — (obligatorias) | Usuario que crea RabbitMQ; broker y health check |
+| `CLAVE_ADMIN`, `CLAVE_NUTRICIONISTA`, `CLAVE_PACIENTE`, `CLAVE_COCINA`, `CLAVE_REPARTIDOR` | — (obligatorias) | `Seguridad__Usuarios__<usuario>__Password` |
 | `PACIENTE_DEMO_ID` | vacío | Vínculo inicial del usuario `paciente` |
 | `LIMITE_LOGIN_POR_MINUTO` | `60` | `LimitesDeTasa__Login__Permitidas` (P2; con `10`, el valor del código, se demuestra el 429) |
 
@@ -354,7 +355,7 @@ Compose solo de infraestructura: `docker network create nurtricenter_net` (una v
 
 ## 19. Desviaciones conocidas
 
-- **Secreto JWT por defecto en `appsettings.json` y compose.** Es un valor de demostración común a todos los servicios (S6), no apto para producción.
+- **Secretos de la demo en la historia de git.** Hasta R-8 (2026-12-13) el secreto JWT, las claves demo y las credenciales de RabbitMQ tenían valores fijos en el repositorio. Ya no se usan: los actuales son aleatorios y viven en `.env` sin versionar. La historia no se reescribe.
 - **Vínculos usuario → paciente en memoria.** Se pierden al reiniciar el gateway (§5).
 
 ## 20. Fuera de alcance

@@ -28,7 +28,8 @@
           "// 2) Login automático: si la petición usa {{token_<rol>}} y ese token falta o venció,",
           "//    se pide uno nuevo al Gateway antes de enviarla. Así la demo no se corta a mitad de",
           "//    camino si el token de 60 min expira. (El login tiene rate limiting: 60 por minuto en el compose, LIMITE_LOGIN_POR_MINUTO.)",
-          "const CLAVES = { admin: 'admin123', nutricionista: 'nutri123', paciente: 'paciente123', cocina: 'cocina123', repartidor: 'repartidor123' };",
+          "// S6: las claves vienen del entorno local.postman_environment.json (scripts/generar-env.ps1).",
+          "const CLAVES = { admin: pm.variables.get('clave_admin'), nutricionista: pm.variables.get('clave_nutricionista'), paciente: pm.variables.get('clave_paciente'), cocina: pm.variables.get('clave_cocina'), repartidor: pm.variables.get('clave_repartidor') };",
           "const cabecera = pm.request.headers.get('Authorization') || '';",
           "const coincide = cabecera.match(/\\{\\{token_(\\w+)\\}\\}/);",
           "if (coincide && CLAVES[coincide[1]]) {",
@@ -447,7 +448,7 @@
             "url": "{{gateway}}/auth/login",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"usuario\": \"admin\",\n  \"password\": \"admin123\"\n}",
+              "raw": "{\n  \"usuario\": \"admin\",\n  \"password\": \"{{clave_admin}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -502,7 +503,7 @@
             "url": "{{gateway}}/auth/login",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"usuario\": \"nutricionista\",\n  \"password\": \"nutri123\"\n}",
+              "raw": "{\n  \"usuario\": \"nutricionista\",\n  \"password\": \"{{clave_nutricionista}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -557,7 +558,7 @@
             "url": "{{gateway}}/auth/login",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"usuario\": \"paciente\",\n  \"password\": \"paciente123\"\n}",
+              "raw": "{\n  \"usuario\": \"paciente\",\n  \"password\": \"{{clave_paciente}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -612,7 +613,7 @@
             "url": "{{gateway}}/auth/login",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"usuario\": \"cocina\",\n  \"password\": \"cocina123\"\n}",
+              "raw": "{\n  \"usuario\": \"cocina\",\n  \"password\": \"{{clave_cocina}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -667,7 +668,7 @@
             "url": "{{gateway}}/auth/login",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"usuario\": \"repartidor\",\n  \"password\": \"repartidor123\"\n}",
+              "raw": "{\n  \"usuario\": \"repartidor\",\n  \"password\": \"{{clave_repartidor}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2511,7 +2512,7 @@
                   "    url: pm.variables.replaceIn('{{gateway}}/auth/login'),",
                   "    method: 'POST',",
                   "    header: { 'Content-Type': 'application/json' },",
-                  "    body: { mode: 'raw', raw: JSON.stringify({ usuario: 'paciente', password: 'paciente123' }) }",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ usuario: 'paciente', password: pm.variables.get('clave_paciente') }) }",
                   "}, function (err, res) {",
                   "    pm.test('El nuevo token del paciente lleva paciente_id', function () {",
                   "        pm.expect(err).to.equal(null);",

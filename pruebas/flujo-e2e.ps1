@@ -15,6 +15,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $script:fallos = 0
+. (Join-Path $PSScriptRoot "secretos.ps1")
 
 # Un solo script para 5.1 (solo Windows) y 7 (cualquier SO). $IsWindows no existe en 5.1.
 $esPowerShell7 = $PSVersionTable.PSVersion.Major -ge 7
@@ -91,11 +92,11 @@ Escribir-Paso "1. Seguridad"
 $r = Invocar GET "/pacientes/api/pacientes" $null $null
 if ($r.Status -eq 401) { Ok "Sin token -> 401 en el Gateway" } else { Falla "Sin token devolvió $($r.Status)" }
 
-$admin = Login "admin" "admin123"
-$nutri = Login "nutricionista" "nutri123"
-$paciente = Login "paciente" "paciente123"
-$cocina = Login "cocina" "cocina123"
-$repartidor = Login "repartidor" "repartidor123"
+$admin = Login "admin" (Obtener-Clave "admin")
+$nutri = Login "nutricionista" (Obtener-Clave "nutricionista")
+$paciente = Login "paciente" (Obtener-Clave "paciente")
+$cocina = Login "cocina" (Obtener-Clave "cocina")
+$repartidor = Login "repartidor" (Obtener-Clave "repartidor")
 Ok "Login de admin, nutricionista, paciente, cocina y repartidor"
 
 $r = Invocar POST "/contratos/api/servicios" $paciente @{ tipo = "EVALUACION"; nombre = "x"; precio = 1; moneda = "BOB" }
@@ -231,7 +232,7 @@ $r = Invocar POST "/logistica/api/rutas/$rutaId/iniciar" $repartidor $null
 if ($r.Status -eq 403) { Ok "Repartidor sin vínculo iniciando la ruta -> 403 (S4)" } else { Falla "Repartidor sin vínculo devolvió $($r.Status)" }
 $r = Invocar PUT "/auth/usuarios/repartidor/repartidor" $admin @{ repartidorId = $repartidorId }
 if ($r.Status -eq 200) { Ok "Admin vincula el usuario repartidor con su repartidor de logística" } else { Falla "Vincular repartidor devolvió $($r.Status)" }
-$repartidor = Login "repartidor" "repartidor123"
+$repartidor = Login "repartidor" (Obtener-Clave "repartidor")
 $r = Invocar POST "/logistica/api/rutas/$rutaId/iniciar" $repartidor $null
 if ($r.Status -ne 200) { throw "Iniciar ruta con el repartidor vinculado devolvió $($r.Status): $($r.Body)" }
 $ruta = (Invocar GET "/logistica/api/rutas/$rutaId" $repartidor $null).Body
@@ -294,7 +295,7 @@ $r = Invocar PUT "/auth/usuarios/paciente/paciente" $admin @{ pacienteId = $paci
 if ($r.Status -eq 200 -and $r.Body.pacienteId -eq $pacienteId) { Ok "Admin vinculó el usuario 'paciente' con $pacienteId" } else { Falla "Vincular paciente devolvió $($r.Status): $($r.Body)" }
 
 # El vínculo se aplica desde el siguiente login: el token nuevo lleva paciente_id.
-$pacienteVinculado = Login "paciente" "paciente123"
+$pacienteVinculado = Login "paciente" (Obtener-Clave "paciente")
 $r = Invocar GET "/pacientes/api/pacientes/$pacienteId" $pacienteVinculado $null
 if ($r.Status -eq 200) { Ok "El paciente lee su propio registro -> 200" } else { Falla "El paciente leyendo su registro devolvió $($r.Status): $($r.Body)" }
 $r = Invocar GET "/pacientes/api/pacientes/$pacienteId/evolucion" $pacienteVinculado $null

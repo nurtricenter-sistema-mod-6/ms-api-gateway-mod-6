@@ -41,7 +41,8 @@ reglas comunes del sistema que aplican al gateway están en la §4.
 |---|---|
 | `docker-compose.yml` (proyecto `nurtricenter-infra`) | `consul` (8500), `rabbitmq` (5672 y 15672) y `gateway` (`5000:8080`), en la red externa `nurtricenter_net` |
 | `docker-compose.sistema.yml` (proyecto `nurtricenter`) | Incluye el anterior y el compose de cada uno de los seis servicios, que deben estar como carpetas hermanas (estructura en `README.md`) |
-| `scripts/levantar.ps1` | Crea `nurtricenter_net` si falta y levanta todo; `-Bajar` lo detiene |
+| `scripts/generar-env.ps1` | Escribe los 7 `.env` (infraestructura y servicios) con secretos aleatorios y coherentes, más el entorno local de Postman (S6, R-8) |
+| `scripts/levantar.ps1` | Crea `nurtricenter_net` si falta y levanta todo (genera los `.env` si faltan); `-Bajar` lo detiene |
 | `pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` | Colección de la demo para todo el sistema (con su entorno `NUR-TRICENTER-Local`) |
 
 ## 3. Comandos
@@ -57,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo est�
 **Notas del gateway**
 - Rutas fijas `/<servicio>/**`: no se cambian por rutas automáticas desde Consul (decisión de alcance).
 - Para cambiar un permiso se cambia primero el servicio y después su fila de la matriz. `MatrizDeRolesTests` recorre todas las filas.
-- `JWT_SECRET`, `JWT_ISSUER` y `JWT_AUDIENCE` son los mismos en el gateway y en los seis servicios (S6).
+- `JWT_SECRET`, `JWT_ISSUER` y `JWT_AUDIENCE` son los mismos en el gateway y en los seis servicios (S6). Ningún secreto tiene valor por defecto: `appsettings.json` no trae `Jwt:Secret` ni las claves demo (`Seguridad:Usuarios:<u>:Password`), y los tests los inyectan (`SecretosDePrueba`).
 - `FallbackPolicy` autenticada: todo endpoint sin política exige token; los anónimos se declaran con `AllowAnonymous()`.
 - `/auth/login` lee el cuerpo a mano para responder 415 y 400 del catálogo sin pasar por la `FallbackPolicy`.
 - Los errores propios salen con el catálogo D2.1; lo que responde un servicio se reenvía tal cual.
@@ -74,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo est�
 | S3 | Cada endpoint declara roles explícitos (en el gateway: la matriz) |
 | S4 | Con rol `paciente`, el servicio comprueba la pertenencia con el claim `paciente_id`, que emite el gateway; sin él, 403. `sub` es el usuario, no el PacienteId. Con rol `repartidor`, logística la comprueba con el claim `repartidor_id` |
 | S5 | Evidencias y archivos siempre detrás de autenticación |
-| S6 | Secreto, issuer y audience salen de `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` en todos |
+| S6 | Secreto, issuer y audience salen de `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` en todos, sin valores por defecto: salen del `.env` (no versionado; `.env.example` con marcadores) junto con las credenciales de RabbitMQ y de la base, y el servicio o el compose no arrancan si falta uno (R-8). Las claves demo salen de `CLAVE_<ROL>`; `scripts/generar-env.ps1` escribe los 7 `.env` |
 | S7 | La emisión de tokens se mantiene en el gateway como decisión de alcance |
 | S8 | Autenticación por defecto (`FallbackPolicy`); un token con más de un `rol` no tiene ningún rol: 403 `ACCESO_DENEGADO` |
 

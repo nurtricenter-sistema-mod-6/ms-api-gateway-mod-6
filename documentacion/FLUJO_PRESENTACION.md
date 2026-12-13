@@ -27,7 +27,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 - [ ] Consul (http://localhost:8500/ui) muestra 7 servicios en verde.
 - [ ] Corrida de ensayo: `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1` (en macOS o Linux, `pwsh -File pruebas/flujo-e2e.ps1`). Debe terminar en «todas las verificaciones pasaron».
 - [ ] El login admite 60 intentos por minuto en el compose (`LIMITE_LOGIN_POR_MINUTO`): el ensayo y la demo se pueden encadenar sin esperar. Para mostrar el 429, levantar el gateway con `LIMITE_LOGIN_POR_MINUTO=10`.
-- [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, guest/guest), [`docs/DESIGN.md`](../docs/DESIGN.md) del gateway.
+- [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, con `RABBITMQ_USER` / `RABBITMQ_PASSWORD` del `.env`), [`docs/DESIGN.md`](../docs/DESIGN.md) del gateway.
 
 ---
 
@@ -67,11 +67,14 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 # Sin token: el Gateway responde 401
 curl.exe -s -o NUL -w "%{http_code}`n" http://localhost:5000/pacientes/api/pacientes
 
+# Las claves demo no están en el repositorio (S6, R-8): salen del .env del gateway
+. ./pruebas/secretos.ps1
+
 # Login: el Gateway emite el JWT con el rol
 $admin = (Invoke-RestMethod -Method Post http://localhost:5000/auth/login -ContentType "application/json" `
-          -Body '{"usuario":"admin","password":"admin123"}').accessToken
+          -Body (@{ usuario = "admin"; password = (Obtener-Clave "admin") } | ConvertTo-Json)).accessToken
 $paciente = (Invoke-RestMethod -Method Post http://localhost:5000/auth/login -ContentType "application/json" `
-          -Body '{"usuario":"paciente","password":"paciente123"}').accessToken
+          -Body (@{ usuario = "paciente"; password = (Obtener-Clave "paciente") } | ConvertTo-Json)).accessToken
 
 # Con token: 200
 curl.exe -s -o NUL -w "%{http_code}`n" -H "Authorization: Bearer $admin" http://localhost:5000/pacientes/api/pacientes
@@ -145,8 +148,10 @@ $id = (Invoke-RestMethod -Method Post -Headers @{Authorization="Bearer $admin"} 
        -Body $body http://localhost:5000/pacientes/api/pacientes).id
 
 # 3) El evento quedó PENDIENTE en la tabla OutboxMessages (ProcesadoEn = NULL)
-docker exec nurtricenter-pacientes_db-1 /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "Dev2026Pass!" `
-  -d NurTricenterPacientes -Q "SELECT RoutingKey, OcurridoEn, ProcesadoEn FROM OutboxMessages WHERE Payload LIKE '%$id%'"
+#    (la contraseña de la base sale del .env del servicio; dentro del contenedor está en MSSQL_SA_PASSWORD)
+$consulta = "SELECT RoutingKey, OcurridoEn, ProcesadoEn FROM OutboxMessages WHERE Payload LIKE '%$id%'"
+docker exec -e CONSULTA="$consulta" nurtricenter-pacientes_db-1 sh -c `
+  '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d NurTricenterPacientes -Q "$CONSULTA"'
 
 # 4) Levantar el broker y esperar unos segundos
 docker start rabbitmq

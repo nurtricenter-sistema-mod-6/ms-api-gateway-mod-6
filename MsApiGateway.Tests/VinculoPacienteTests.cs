@@ -37,7 +37,7 @@ public sealed class VinculoPacienteTests
         await using var fabrica = new FabricaGateway();
 
         // Act
-        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "paciente", "paciente123");
+        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "paciente", SecretosDePrueba.Claves["paciente"]);
 
         // Assert
         Assert.Equal("paciente", claims["rol"]);
@@ -52,7 +52,7 @@ public sealed class VinculoPacienteTests
 
         // Act
         var vinculo = await VincularAsync(fabrica, "paciente", CuerpoVinculo(PacienteId));
-        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "paciente", "paciente123");
+        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "paciente", SecretosDePrueba.Claves["paciente"]);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, vinculo.StatusCode);
@@ -82,7 +82,7 @@ public sealed class VinculoPacienteTests
         await using var fabrica = new FabricaGateway().ConAjuste("Seguridad:Usuarios:paciente:PacienteId", PacienteId);
 
         // Act
-        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "paciente", "paciente123");
+        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "paciente", SecretosDePrueba.Claves["paciente"]);
 
         // Assert
         Assert.Equal(PacienteId, claims["paciente_id"]);
@@ -95,7 +95,7 @@ public sealed class VinculoPacienteTests
         await using var fabrica = new FabricaGateway().ConAjuste("Seguridad:Usuarios:paciente:PacienteId", PacienteId);
 
         // Act
-        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "nutricionista", "nutri123");
+        var claims = await ClaimsDelLoginAsync(fabrica.CreateClient(), "nutricionista", SecretosDePrueba.Claves["nutricionista"]);
 
         // Assert
         Assert.False(claims.ContainsKey("paciente_id"));

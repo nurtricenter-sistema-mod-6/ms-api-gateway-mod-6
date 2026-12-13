@@ -26,15 +26,10 @@ API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del
 | `/catering/**` | `ms-catering` | `luis/Repo-ms-catering` |
 | `/plan-nutricional/**` | `ms-plan-nutricional` | `luis/Repo-ms-plan-nutricional` |
 
-Usuarios demo:
-
-| Usuario | Contraseña |
-|---|---|
-| `admin` | `admin123` |
-| `nutricionista` | `nutri123` |
-| `paciente` | `paciente123` |
-| `cocina` | `cocina123` |
-| `repartidor` | `repartidor123` |
+Usuarios demo, uno por rol: `admin`, `nutricionista`, `paciente`, `cocina` y `repartidor`. Sus contraseñas no están
+en el repositorio (S6, R-8): salen de `CLAVE_ADMIN`, `CLAVE_NUTRICIONISTA`, `CLAVE_PACIENTE`, `CLAVE_COCINA` y
+`CLAVE_REPARTIDOR` del `.env` (variables `Seguridad__Usuarios__<usuario>__Password`). Sin alguna, el gateway no
+arranca. En memoria solo queda su SHA-256 y la comparación es de tiempo constante.
 
 ## Matriz de roles
 
@@ -117,13 +112,40 @@ Comprueba que Consul tenga líder y que se pueda abrir una conexión con RabbitM
 { "estado": "NO_DISPONIBLE", "componentes": [ { "nombre": "consul", "estado": "DISPONIBLE" }, { "nombre": "broker", "estado": "NO_DISPONIBLE" } ] }
 ```
 
-## Configuración del JWT (S6)
+## Secretos y configuración (S6, R-8)
 
-`Jwt__Secret`, `Jwt__Issuer` y `Jwt__Audience` salen de `JWT_SECRET`, `JWT_ISSUER` (por defecto `nurtricenter-gateway`) y `JWT_AUDIENCE` (por defecto `nurtricenter-api`) en `.env`. Deben ser los mismos en el Gateway y en los 6 servicios.
+Ningún secreto se versiona ni tiene valor por defecto: `appsettings.json` no trae `Jwt:Secret` y el compose usa
+`${VAR:?…}`, así que `docker compose` se niega a arrancar si falta uno. Cada repositorio tiene su `.env` (ignorado por
+git) y un `.env.example` solo con marcadores.
+
+| Variable (`.env`) | Uso | Compartida |
+|---|---|---|
+| `JWT_SECRET` | `Jwt__Secret`, firma del token (≥ 32 bytes; `openssl rand -hex 32`) | Sí, igual en los 7 |
+| `JWT_ISSUER` / `JWT_AUDIENCE` | `nurtricenter-gateway` / `nurtricenter-api` | Sí |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Usuario que crea RabbitMQ al iniciar su volumen; lo usan el gateway (`/health`) y los 6 servicios | Sí |
+| `CLAVE_ADMIN` … `CLAVE_REPARTIDOR` | Contraseñas de los usuarios demo | Solo gateway |
+| `PACIENTE_DEMO_ID` | Vínculo inicial del usuario `paciente` (opcional) | Solo gateway |
+| `LIMITE_LOGIN_POR_MINUTO` | 60 en la demo (P2); con 10 se muestra el 429 | Solo gateway |
+
+`scripts/generar-env.ps1` escribe, con valores aleatorios y coherentes, el `.env` de la infraestructura y el de los
+6 servicios (cada uno con la contraseña de su base), más `pruebas/postman/local.postman_environment.json` con las
+claves demo. No pisa un `.env` existente salvo con `-Forzar`. PostgreSQL, SQL Server y RabbitMQ fijan la contraseña
+al crear su volumen: si se regeneran los secretos, hay que recrear los volúmenes (se pierden los datos de la demo):
+
+```powershell
+docker compose -f docker-compose.sistema.yml down -v
+docker volume rm catering_postgres_data plan_nutricional_postgres_data   # tienen nombre fijo: down -v no los borra
+```
+
+Para `dotnet run` en el equipo, `appsettings.Development.json` trae un secreto y claves demo marcados «solo
+desarrollo» (`dev-admin`, …); la imagen Docker no lo incluye (`.dockerignore`) y corre en `Production`.
 
 ## Cómo levantarlo
 
-Se espera que los repos estén en esta estructura de carpetas:
+**Requisitos:** Docker (con Compose v2.20 o superior, por `include`), PowerShell 7 (`pwsh`; en Windows sirve también
+la 5.1) y, para desarrollar, el SDK de .NET 8.
+
+Se espera que los repositorios estén en esta estructura de carpetas (el compose del sistema los incluye por ruta):
 
 ```
 integracion/
@@ -133,19 +155,35 @@ integracion/
 └── luis/Repo-ms-catering, luis/Repo-ms-plan-nutricional
 ```
 
+**Sistema completo**
+
 ```powershell
-cp .env.example .env                 # opcional: cambiar JWT_SECRET y credenciales
-./scripts/levantar.ps1               # crea la red nurtricenter_net y levanta todo
-./scripts/levantar.ps1 -Bajar        # detiene el sistema
+pwsh -File scripts/generar-env.ps1    # una sola vez: los 7 .env con secretos aleatorios
+pwsh -File scripts/levantar.ps1       # crea la red nurtricenter_net y levanta todo (genera los .env si faltan)
+pwsh -File scripts/levantar.ps1 -Bajar
 ```
 
-Para levantar solo la infraestructura (Consul, RabbitMQ y Gateway): `docker compose up -d --build`.
+**Solo la infraestructura** (Consul, RabbitMQ y gateway), para levantar después cada servicio desde su repositorio:
+
+```powershell
+docker network create nurtricenter_net   # una vez
+docker compose up -d --build             # necesita .env (generar-env.ps1, o copiar .env.example y completarlo)
+```
+
+Cada servicio se levanta con `docker compose up -d --build` en su repositorio, con su `.env`: los valores compartidos
+de la tabla de arriba se copian del `.env` de este repositorio (ver la sección «Cómo levantarlo» de su README).
+
+**En el equipo (desarrollo):** `dotnet run --project MsApiGateway` (Development, puerto de `launchSettings.json`)
+con Consul en `localhost:8500`.
 
 | URL | Qué es |
 |---|---|
 | http://localhost:5000 | API Gateway |
 | http://localhost:8500/ui | Consul |
-| http://localhost:15672 | RabbitMQ (guest/guest) |
+| http://localhost:15672 | RabbitMQ (`RABBITMQ_USER` / `RABBITMQ_PASSWORD` del `.env`) |
+
+**CI/CD (Módulo 6).** El pipeline inyecta como secretos `JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` y
+`CLAVE_*`; `dotnet test` no necesita ninguno (los tests inyectan los suyos) ni Docker.
 
 ## Pruebas
 
@@ -174,11 +212,15 @@ Sonda cruzada del estándar de respuestas (D2, D2.1, A5): envía las mismas entr
 powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1
 ```
 
-Colección `pruebas/postman/NUR-TRICENTER-Defensa` con newman. La carpeta `05 · Transactional Outbox` es manual (hay que detener RabbitMQ), así que la corrida automática la deja afuera:
+El e2e y la sonda toman las claves demo de `CLAVE_<USUARIO>` (variable de entorno o `.env`, `pruebas/secretos.ps1`).
+
+Colección `pruebas/postman/NUR-TRICENTER-Defensa` con newman, con el entorno `local.postman_environment.json` que
+escribe `generar-env.ps1` (`NUR-TRICENTER-Local.postman_environment.json` es la plantilla versionada, sin claves). En
+Postman se importa ese entorno local. La carpeta `05 · Transactional Outbox` es manual (hay que detener RabbitMQ), así que la corrida automática la deja afuera:
 
 ```powershell
 cd pruebas/postman
-npx -y newman@6 run NUR-TRICENTER-Defensa.postman_collection.json -e NUR-TRICENTER-Local.postman_environment.json `
+npx -y newman@6 run NUR-TRICENTER-Defensa.postman_collection.json -e local.postman_environment.json `
   --folder "00 · Infraestructura viva (Bloque 3)" --folder "01 · Seguridad (Bloque 4)" `
   --folder "02 · Flujo de negocio por eventos (Bloque 5)" --folder "03 · Extra: el paciente modifica su calendario (Luis)" `
   --folder "04 · Extra: incidencia de entrega → día de reposición (Elvis y Luis)" --folder "06 · Consultas para mostrar en vivo"
