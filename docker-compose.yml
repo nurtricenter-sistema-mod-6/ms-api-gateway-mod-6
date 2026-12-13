@@ -1,6 +1,7 @@
 # Infraestructura compartida de NUR-TRICENTER: Consul (Service Discovery), RabbitMQ (broker)
 # y el API Gateway. Todos los microservicios se unen a la red externa nurtricenter_net.
 # Secretos (S6): sin valores por defecto; salen de .env (pwsh scripts/generar-env.ps1).
+# JWT_ISSUER y JWT_AUDIENCE no son secretos: llevan valor por defecto.
 #
 #   Solo infraestructura:   docker compose up -d --build
 #   Sistema completo:       ./scripts/levantar.ps1   (o docker compose -f docker-compose.sistema.yml up -d --build)
