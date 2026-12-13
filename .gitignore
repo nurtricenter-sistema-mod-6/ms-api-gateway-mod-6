@@ -22,5 +22,3 @@ Thumbs.db
 .env
 TestResults/ 
 
-# Entorno de Postman con las claves demo (lo genera scripts/generar-env.ps1)
-pruebas/postman/local.postman_environment.json

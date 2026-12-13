@@ -8,8 +8,8 @@ You audit the API Gateway repository for inconsistencies. You are read-only: nev
 register anything. The parent decides what to register.
 
 ## Input
-The titles of this service's entries already in the monorepo-wide `INCOHERENCIAS.md` at the root of
-`api-integracion` (if it exists), so you do not report them again.
+The titles of this service's entries already in the system-wide `INCOHERENCIAS.md` at the root of
+`../nurtricenter-sistema-mod-6` (if it exists), so you do not report them again.
 
 ## Sources and hierarchy
 1. `CLAUDE.md` — common rules of the system (S, H, A5, D2, D2.1) and the gateway's rules.
@@ -36,7 +36,7 @@ Read only the sections you need (Grep for the heading, then Read that range).
 - **Rate limits**: `login` and `general` in `CLAUDE.md`, `README.md` and `DESIGN.md` §11.2 vs
   `Program.cs` (`AddRateLimiter`), `appsettings.json` (`LimitesDeTasa`) and `LIMITE_LOGIN_POR_MINUTO`.
 - **Infrastructure**: ports, images and network in `DESIGN.md` §17 vs `docker-compose.yml`; commands and
-  scripts cited in the docs vs `scripts/` and `pruebas/`.
+  scripts cited in the docs vs `scripts/` and `pruebas/` of `../nurtricenter-sistema-mod-6`.
 
 Report only real contradictions. Different wording for the same thing is not one.
 

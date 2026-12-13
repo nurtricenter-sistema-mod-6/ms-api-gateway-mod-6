@@ -1,10 +1,10 @@
 # Infraestructura compartida de NUR-TRICENTER: Consul (Service Discovery), RabbitMQ (broker)
 # y el API Gateway. Todos los microservicios se unen a la red externa nurtricenter_net.
-# Secretos (S6): sin valores por defecto; salen de .env (pwsh scripts/generar-env.ps1).
+# Secretos (S6): sin valores por defecto; salen de .env (copiar .env.example y completarlo).
 # JWT_ISSUER y JWT_AUDIENCE no son secretos: llevan valor por defecto.
 #
 #   Solo infraestructura:   docker compose up -d --build
-#   Sistema completo:       ./scripts/levantar.ps1   (o docker compose -f docker-compose.sistema.yml up -d --build)
+#   Sistema completo:       repositorio nurtricenter-sistema-mod-6 (scripts/levantar.ps1)
 name: nurtricenter-infra
 
 services:
@@ -26,8 +26,8 @@ services:
     image: rabbitmq:3.13-management
     container_name: rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?falta en .env (ver .env.example)}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?falta en .env (ver .env.example)}
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -50,19 +50,19 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ServiceDiscovery__ConsulAddress: http://consul:8500
       ServiceDiscovery__Registro__Habilitado: "true"
-      Jwt__Secret: ${JWT_SECRET:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Jwt__Secret: ${JWT_SECRET:?falta en .env (ver .env.example)}
       Jwt__Issuer: ${JWT_ISSUER:-nurtricenter-gateway}
       Jwt__Audience: ${JWT_AUDIENCE:-nurtricenter-api}
       # /health comprueba Consul y RabbitMQ (H2).
       RabbitMq__HostName: rabbitmq
-      RabbitMq__UserName: ${RABBITMQ_USER:?falta en .env (generarlo con scripts/generar-env.ps1)}
-      RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      RabbitMq__UserName: ${RABBITMQ_USER:?falta en .env (ver .env.example)}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:?falta en .env (ver .env.example)}
       # S6: contraseñas de los usuarios demo (sin valor por defecto; el Gateway no arranca sin ellas).
-      Seguridad__Usuarios__admin__Password: ${CLAVE_ADMIN:?falta en .env (generarlo con scripts/generar-env.ps1)}
-      Seguridad__Usuarios__nutricionista__Password: ${CLAVE_NUTRICIONISTA:?falta en .env (generarlo con scripts/generar-env.ps1)}
-      Seguridad__Usuarios__paciente__Password: ${CLAVE_PACIENTE:?falta en .env (generarlo con scripts/generar-env.ps1)}
-      Seguridad__Usuarios__cocina__Password: ${CLAVE_COCINA:?falta en .env (generarlo con scripts/generar-env.ps1)}
-      Seguridad__Usuarios__repartidor__Password: ${CLAVE_REPARTIDOR:?falta en .env (generarlo con scripts/generar-env.ps1)}
+      Seguridad__Usuarios__admin__Password: ${CLAVE_ADMIN:?falta en .env (ver .env.example)}
+      Seguridad__Usuarios__nutricionista__Password: ${CLAVE_NUTRICIONISTA:?falta en .env (ver .env.example)}
+      Seguridad__Usuarios__paciente__Password: ${CLAVE_PACIENTE:?falta en .env (ver .env.example)}
+      Seguridad__Usuarios__cocina__Password: ${CLAVE_COCINA:?falta en .env (ver .env.example)}
+      Seguridad__Usuarios__repartidor__Password: ${CLAVE_REPARTIDOR:?falta en .env (ver .env.example)}
       # Vínculo opcional del usuario "paciente" con un paciente de BC1 (claim paciente_id).
       # También se puede fijar en caliente con PUT /auth/usuarios/paciente/paciente (admin).
       Seguridad__Usuarios__paciente__PacienteId: ${PACIENTE_DEMO_ID:-}

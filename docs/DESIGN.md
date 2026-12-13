@@ -276,12 +276,10 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 
 | Capa | Cómo se ejecuta |
 |---|---|
-| Unitarias y de integración del gateway | `dotnet test` desde `ms-api-gateway/` |
-| Punta a punta (sistema levantado) | `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1` (Windows) o `pwsh -File pruebas/flujo-e2e.ps1` (macOS y Linux) |
-| Sonda cruzada del estándar de respuestas | `powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1` |
-| Colección Postman | `pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` con `local.postman_environment.json` (lo escribe `scripts/generar-env.ps1` desde la plantilla `NUR-TRICENTER-Local.postman_environment.json`, sin claves) |
+| Unitarias y de integración del gateway | `dotnet test` desde la raíz del repositorio |
+| Punta a punta, sonda cruzada y colección Postman | En el repositorio `nurtricenter-sistema-mod-6` (`pruebas/`), con el sistema levantado |
 
-`flujo-e2e.ps1` recorre el flujo completo solo por el gateway (pasos 0 a 10, detallados en el [README](../README.md#pruebas)): incluye la espera del asesoramiento antes del plan, el plan sin asesoramiento → 400 `ASESORAMIENTO_NO_HABILITADO`, el historial de entregas del paciente, la pertenencia (S4) y la correlación (H3). Las claves demo las toma `pruebas/secretos.ps1` de `CLAVE_<USUARIO>` (variable de entorno o `.env`). `sonda-cruzada.ps1` envía las mismas entradas inválidas a los seis servicios y al gateway y comprueba respuestas idénticas (400 `ID_INVALIDO`, `<ENTIDAD>_NO_ENCONTRADO`, 403, `SOLICITUD_INVALIDA`, 415, 404) y que ninguna sea 5xx. La colección Postman tiene las carpetas 00 «Infraestructura viva», 01 «Seguridad», 02 «Flujo de negocio por eventos» (mismo flujo que el e2e), 03 «el paciente modifica su calendario», 04 «incidencia de entrega → día de reposición», 05 «Transactional Outbox» (manual) y 06 «Consultas para mostrar en vivo». Los tests de integración no necesitan Docker: usan dobles de Consul y del destino.
+`flujo-e2e.ps1` (repositorio `nurtricenter-sistema-mod-6`) recorre el flujo completo solo por el gateway (pasos 0 a 10, detallados en el README de ese repositorio): incluye la espera del asesoramiento antes del plan, el plan sin asesoramiento → 400 `ASESORAMIENTO_NO_HABILITADO`, el historial de entregas del paciente, la pertenencia (S4) y la correlación (H3). Las claves demo las toma `pruebas/secretos.ps1` de `CLAVE_<USUARIO>` (variable de entorno o `.env`). `sonda-cruzada.ps1` envía las mismas entradas inválidas a los seis servicios y al gateway y comprueba respuestas idénticas (400 `ID_INVALIDO`, `<ENTIDAD>_NO_ENCONTRADO`, 403, `SOLICITUD_INVALIDA`, 415, 404) y que ninguna sea 5xx. La colección Postman tiene las carpetas 00 «Infraestructura viva», 01 «Seguridad», 02 «Flujo de negocio por eventos» (mismo flujo que el e2e), 03 «el paciente modifica su calendario», 04 «incidencia de entrega → día de reposición», 05 «Transactional Outbox» (manual) y 06 «Consultas para mostrar en vivo». Los tests de integración no necesitan Docker: usan dobles de Consul y del destino.
 
 ## 16. Trazabilidad
 
@@ -305,8 +303,8 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 
 ## 17. Guía de ejecución
 
-**Variables de entorno** (`.env`, sin versionar; `.env.example` solo trae marcadores y `scripts/generar-env.ps1` lo
-genera con valores aleatorios para los 7 repositorios). Los secretos no tienen valor por defecto: el compose usa
+**Variables de entorno** (`.env`, sin versionar; `.env.example` solo trae marcadores; `scripts/generar-env.ps1` del repositorio `nurtricenter-sistema-mod-6`
+genera el `.env` único del sistema con valores aleatorios). Los secretos no tienen valor por defecto: el compose usa
 `${VAR:?…}` y falla si falta uno (S6, R-8). Compartidas con los seis servicios: `JWT_*` y `RABBITMQ_*`.
 
 | Variable | Valor por defecto | Uso |
@@ -326,13 +324,11 @@ Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://lo
 | Archivo | Contenido |
 |---|---|
 | `docker-compose.yml` (proyecto `nurtricenter-infra`) | Infraestructura: `consul` (hashicorp/consul 1.20, modo `-dev`, 8500), `rabbitmq` (3.13-management, 5672 y 15672) y `gateway` (imagen `nurtricenter/api-gateway:1.0.0`, `5000:8080`), con `depends_on` por healthcheck. Red externa `nurtricenter_net` |
-| `docker-compose.sistema.yml` (proyecto `nurtricenter`) | Usa `include` del anterior y del compose de cada uno de los seis servicios (`katering/`, `elvis/`, `luis/`) |
+| `docker-compose.sistema.yml` (repositorio `nurtricenter-sistema-mod-6`, proyecto `nurtricenter`) | Sistema completo por imágenes de GHCR, generado desde el compose de cada repositorio |
 
 **Pasos**
 
 ```powershell
-./scripts/levantar.ps1            # crea nurtricenter_net si falta y levanta todo el sistema
-./scripts/levantar.ps1 -Bajar     # detiene y elimina los contenedores
 dotnet test                       # pruebas del gateway
 dotnet run --project MsApiGateway # local, necesita Consul y RabbitMQ en localhost
 ```

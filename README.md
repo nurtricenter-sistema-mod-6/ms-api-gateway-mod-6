@@ -4,7 +4,7 @@ API Gateway (YARP) con Service Discovery en Consul y seguridad JWT. Es parte del
 
 - **Diseño del gateway:** [`docs/DESIGN.md`](docs/DESIGN.md)
 - **Guía de trabajo y reglas comunes:** [`CLAUDE.md`](CLAUDE.md)
-- **Guion de la presentación:** [`documentacion/FLUJO_PRESENTACION.md`](documentacion/FLUJO_PRESENTACION.md)
+- **Guion de la presentación:** `documentacion/FLUJO_PRESENTACION.md` del repositorio `nurtricenter-sistema-mod-6`
 
 ## Qué hace
 
@@ -131,47 +131,24 @@ git) y un `.env.example` solo con marcadores.
 | `PACIENTE_DEMO_ID` | Vínculo inicial del usuario `paciente` (opcional) | Solo gateway |
 | `LIMITE_LOGIN_POR_MINUTO` | 60 en la demo (P2); con 10 se muestra el 429 | Solo gateway |
 
-`scripts/generar-env.ps1` escribe, con valores aleatorios y coherentes, el `.env` de la infraestructura y el de los
-6 servicios (cada uno con la contraseña de su base), más `pruebas/postman/local.postman_environment.json` con las
-claves demo. No pisa un `.env` existente salvo con `-Forzar`. PostgreSQL, SQL Server y RabbitMQ fijan la contraseña
-al crear su volumen: si se regeneran los secretos, hay que recrear los volúmenes (se pierden los datos de la demo):
-
-```powershell
-docker compose -f docker-compose.sistema.yml down -v
-docker volume rm catering_postgres_data plan_nutricional_postgres_data   # tienen nombre fijo: down -v no los borra
-```
+Para este repositorio solo, copiar `.env.example` a `.env` y completarlo. El `.env` único del sistema completo,
+con estos mismos nombres, lo genera `scripts/generar-env.ps1` del repositorio `nurtricenter-sistema-mod-6`.
 
 Para `dotnet run` en el equipo, `appsettings.Development.json` trae un secreto y claves demo marcados «solo
 desarrollo» (`dev-admin`, …); la imagen Docker no lo incluye (`.dockerignore`) y corre en `Production`.
 
 ## Cómo levantarlo
 
-**Requisitos:** Docker (con Compose v2.20 o superior, por `include`), PowerShell 7 (`pwsh`; en Windows sirve también
-la 5.1) y, para desarrollar, el SDK de .NET 8.
+**Requisitos:** Docker con Compose v2 y, para desarrollar, el SDK de .NET 8.
 
-Se espera que los repositorios estén en esta estructura de carpetas (el compose del sistema los incluye por ruta):
-
-```
-integracion/
-├── ms-api-gateway/
-├── katering/ms-pacientes-evaluacion, katering/ms-produccion-alimentos
-├── elvis/ms-contratos-facturacion-modulo2, elvis/ms-logistica-entrega-modulo4
-└── luis/Repo-ms-catering, luis/Repo-ms-plan-nutricional
-```
-
-**Sistema completo**
-
-```powershell
-pwsh -File scripts/generar-env.ps1    # una sola vez: los 7 .env con secretos aleatorios
-pwsh -File scripts/levantar.ps1       # crea la red nurtricenter_net y levanta todo (genera los .env si faltan)
-pwsh -File scripts/levantar.ps1 -Bajar
-```
+**Sistema completo:** se levanta desde el repositorio `nurtricenter-sistema-mod-6` (`scripts/levantar.ps1`), con las imágenes
+publicadas en GHCR por el release de cada repositorio.
 
 **Solo la infraestructura** (Consul, RabbitMQ y gateway), para levantar después cada servicio desde su repositorio:
 
 ```powershell
 docker network create nurtricenter_net   # una vez
-docker compose up -d --build             # necesita .env (generar-env.ps1, o copiar .env.example y completarlo)
+docker compose up -d --build             # necesita .env (copiar .env.example y completarlo)
 ```
 
 Cada servicio se levanta con `docker compose up -d --build` en su repositorio, con su `.env`: los valores compartidos
@@ -191,49 +168,8 @@ con Consul en `localhost:8500`.
 
 ## Pruebas
 
-```powershell
-powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1   # Windows
-pwsh -File pruebas/flujo-e2e.ps1                                # macOS y Linux (PowerShell 7)
-```
-
-El script recorre el flujo completo solo por el Gateway, en estos pasos:
-
-| Paso | Qué comprueba |
-|---|---|
-| 0. Gateway y Service Discovery | `/health` 200 y los 7 servicios registrados en Consul |
-| 1. Seguridad | Sin token 401; login de los cinco usuarios; paciente creando catálogo 403; cocina en `/contratos/api/contratos` 403 `ACCESO_DENEGADO` de la matriz; directo a ms-pacientes sin token 401; credenciales incorrectas 401 (o 429 si se superó el límite) |
-| 2. Catálogo de servicios | Crea EVALUACION, ASESORAMIENTO y CATERING si faltan |
-| 3. `paciente.registrado` | Registra un paciente y espera a que ms-contratos lo conozca (contrata ASESORAMIENTO) |
-| 4. `plan_nutricional.creado` | Espera a que ms-plan-nutricional reciba `servicio.contratado` (ASESORAMIENTO): hasta entonces el plan responde 400 `ASESORAMIENTO_NO_HABILITADO` (I-P8) |
-| 5. Saga de catering | Contrata CATERING (nace `PENDIENTE_CONFIRMACION`, sin factura), ms-catering crea el calendario y vincula el plan, el contrato pasa a `ACTIVO` con factura |
-| 6. `paquetes.listos` | Orden, paquete, porción, envasado y entrega a logística; ms-logistica lo registra |
-| 7. `entrega.confirmada` | Repartidor sin vínculo 403; el admin lo vincula; ruta, inicio y confirmación con foto; la entrega aparece `ENTREGADA` en el historial `/pacientes/api/pacientes/{id}/entregas` y en el inbox de ms-pacientes; la evidencia sin token 401 y con token 200 (S5) |
-| 8. `evaluacion.registrada` | Un segundo paciente sin asesoramiento: el plan responde 400 `ASESORAMIENTO_NO_HABILITADO`; consulta inicial, evaluación y control adicional facturado |
-| 9. Pertenencia (S4) | Solo el admin vincula (nutricionista 403); el paciente vinculado lee su registro, su evolución, sus entregas, facturas, calendario y planes (200) y no los de otro paciente (403); listar pacientes 403 |
-| 10. Correlación (H3) | El mismo `X-Correlation-Id` vuelve del gateway y de ms-catering; uno inválido se reemplaza, también en un 401 |
-
-Sonda cruzada del estándar de respuestas (D2, D2.1, A5): envía las mismas entradas inválidas a los seis servicios y al Gateway. Comprueba que un id mal formado dé 400 `ID_INVALIDO`, un id inexistente 400 `*_NO_ENCONTRADO`, un recurso ajeno 403 `ACCESO_DENEGADO`, un cuerpo ilegible 400 `SOLICITUD_INVALIDA`, un Content-Type no soportado 415 y un path inexistente 404, siempre con `{codigo, mensaje}` y sin ningún 5xx. Imprime solo los casos que fallan:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1
-```
-
-El e2e y la sonda toman las claves demo de `CLAVE_<USUARIO>` (variable de entorno o `.env`, `pruebas/secretos.ps1`).
-
-Colección `pruebas/postman/NUR-TRICENTER-Defensa` con newman, con el entorno `local.postman_environment.json` que
-escribe `generar-env.ps1` (no versionado; `NUR-TRICENTER-Local.postman_environment.json` es la plantilla versionada,
-sin claves). En Postman se importa ese entorno local. Sigue el mismo flujo que el e2e: la carpeta 02 espera el
-asesoramiento antes del plan (4.1), incluye el plan sin asesoramiento → 400 `ASESORAMIENTO_NO_HABILITADO` (8.2c) y el
-historial de entregas del paciente (7.8); la 03 muestra la pertenencia del paciente sobre sus entregas. La carpeta
-`05 · Transactional Outbox` es manual (hay que detener RabbitMQ), así que la corrida automática la deja afuera:
-
-```powershell
-cd pruebas/postman
-npx -y newman@6 run NUR-TRICENTER-Defensa.postman_collection.json -e local.postman_environment.json `
-  --folder "00 · Infraestructura viva (Bloque 3)" --folder "01 · Seguridad (Bloque 4)" `
-  --folder "02 · Flujo de negocio por eventos (Bloque 5)" --folder "03 · Extra: el paciente modifica su calendario (Luis)" `
-  --folder "04 · Extra: incidencia de entrega → día de reposición (Elvis y Luis)" --folder "06 · Consultas para mostrar en vivo"
-```
+La prueba de punta a punta (`pruebas/flujo-e2e.ps1`), la sonda cruzada del estándar de respuestas y la colección
+Postman `NUR-TRICENTER-Defensa` prueban el sistema completo y viven en el repositorio `nurtricenter-sistema-mod-6`.
 
 Tests del Gateway (sin Docker ni Consul: el Service Discovery, el cliente hacia los servicios y las comprobaciones de salud se reemplazan por dobles):
 

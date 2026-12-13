@@ -9,8 +9,8 @@ reglas comunes del sistema que aplican al gateway están en la §4.
 |---|---|
 | `docs/DESIGN.md` | Cómo está hecho el gateway hoy (21 secciones). El código es la verdad cuando lo contradice (G3) |
 | `README.md` | Uso, matriz de roles completa, errores y cómo levantar el sistema |
-| `documentacion/FLUJO_PRESENTACION.md` | Guion de la demo |
-| `INCOHERENCIAS.md` (raíz del monorepo) | Registro global de contradicciones de todos los servicios; se crea con la primera (§6) |
+| `documentacion/FLUJO_PRESENTACION.md` (repositorio `nurtricenter-sistema-mod-6`) | Guion de la demo |
+| `INCOHERENCIAS.md` (raíz del repo `nurtricenter-sistema-mod-6`) | Registro global de contradicciones de todos los servicios; se crea con la primera (§6) |
 
 ## 1. Qué hace
 
@@ -40,20 +40,14 @@ reglas comunes del sistema que aplican al gateway están en la §4.
 | Archivo | Contenido |
 |---|---|
 | `docker-compose.yml` (proyecto `nurtricenter-infra`) | `consul` (8500), `rabbitmq` (5672 y 15672) y `gateway` (`5000:8080`), en la red externa `nurtricenter_net` |
-| `docker-compose.sistema.yml` (proyecto `nurtricenter`) | Incluye el anterior y el compose de cada uno de los seis servicios, que deben estar como carpetas hermanas (estructura en `README.md`) |
-| `scripts/generar-env.ps1` | Escribe los 7 `.env` (infraestructura y servicios) con secretos aleatorios y coherentes, más el entorno local de Postman (S6, R-8) |
-| `scripts/levantar.ps1` | Crea `nurtricenter_net` si falta y levanta todo (genera los `.env` si faltan); `-Bajar` lo detiene |
-| `pruebas/flujo-e2e.ps1`, `pruebas/sonda-cruzada.ps1` | Prueba de punta a punta y sonda del estándar de respuestas; toman las claves demo con `pruebas/secretos.ps1` |
-| `pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` | Colección de la demo para todo el sistema. Se corre con `local.postman_environment.json` (no versionado, lo escribe `generar-env.ps1`); `NUR-TRICENTER-Local.postman_environment.json` es la plantilla sin claves |
+| Sistema completo, `.env` único, e2e, sonda y Postman | Viven en el repositorio `nurtricenter-sistema-mod-6` (`docker-compose.sistema.yml`, `scripts/`, `pruebas/`) |
 
 ## 3. Comandos
 
 ```powershell
 dotnet build                     # compila la solución
 dotnet test                      # suite del gateway (sin Docker: Consul, broker y destinos son dobles)
-powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1      # e2e, necesita el sistema levantado
-pwsh -File pruebas/flujo-e2e.ps1                                    # lo mismo en macOS y Linux (PowerShell 7)
-powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo estándar de respuestas en los seis servicios
+# e2e y sonda cruzada: desde el repositorio nurtricenter-sistema-mod-6 (pruebas/), con el sistema levantado
 ```
 
 **Notas del gateway**
@@ -114,7 +108,7 @@ Dentro de un prefijo, un path o método que la matriz no declara cae en la ruta 
 - **Plan antes de código.** Todo cambio no trivial se propone como plan (spec, tareas, verificación) y se espera la aprobación del usuario.
 - **Test primero.** Para cada regla: test en rojo observado, implementación, test en verde. Se informan RED y GREEN.
 - **La documentación se actualiza con el código**: `docs/DESIGN.md`, `README.md` y esta guía cuando el cambio los toca.
-- **Cuando cambia un endpoint o un permiso**, se actualizan la matriz (`MsApiGateway/matriz-roles.json` y la tabla del `README.md`), la colección Postman `NUR-TRICENTER-Defensa` y, si corresponde, `pruebas/flujo-e2e.ps1` y el guion `documentacion/FLUJO_PRESENTACION.md`.
+- **Cuando cambia un endpoint o un permiso**, se actualizan la matriz (`MsApiGateway/matriz-roles.json` y la tabla del `README.md`), la colección Postman `NUR-TRICENTER-Defensa` (repositorio `nurtricenter-sistema-mod-6`) y, si corresponde, `pruebas/flujo-e2e.ps1` y el guion `documentacion/FLUJO_PRESENTACION.md`.
 - **Al cerrar un bloque**: `dotnet build` y `dotnet test`. Se informa el resultado real, incluido lo que no se pudo probar.
 - **Commits** solo cuando el usuario lo pide: Conventional Commits en español, en imperativo y sin punto final (`fix(gateway): responder 403 al comodín para quien no es admin`), sin atribución de IA.
 - **Nunca** `git push`, `git reset --hard`, `git clean`, `docker compose down -v` ni borrar volúmenes o datos.
@@ -125,7 +119,7 @@ Si dos fuentes se contradicen (esta guía, `docs/DESIGN.md`, `README.md` o el c�
 
 1. No la resuelvas por tu cuenta ni elijas la opción que te parezca mejor.
 2. No escribas código que dependa del punto en disputa; si podés avanzar con otra parte, seguí y dejalo aislado.
-3. Registrala con `/incoherencia <descripción>`: agrega la entrada `INC-<n>` con estado `ABIERTA` en el `INCOHERENCIAS.md` global de la raíz del monorepo `api-integracion` (fuera del monorepo, el de la raíz de este repositorio), y crea el archivo con su plantilla si es la primera.
+3. Registrala con `/incoherencia <descripción>`: agrega la entrada `INC-<n>` con estado `ABIERTA` en el `INCOHERENCIAS.md` global del repositorio de sistema `nurtricenter-sistema-mod-6` (clonado al lado de este: `../nurtricenter-sistema-mod-6/INCOHERENCIAS.md`), y crea el archivo con su plantilla si es la primera.
 4. Empezá la respuesta con `⚠ INC-<n>`, con las opciones y tu recomendación.
 5. Solo el usuario decide. Con su decisión, se anota en la entrada y pasa a `RESUELTA`.
 
