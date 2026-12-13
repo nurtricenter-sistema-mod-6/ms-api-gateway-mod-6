@@ -50,6 +50,7 @@ reglas comunes del sistema que aplican al gateway están en la §4.
 dotnet build                     # compila la solución
 dotnet test                      # suite del gateway (sin Docker: Consul, broker y destinos son dobles)
 powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1      # e2e, necesita el sistema levantado
+pwsh -File pruebas/flujo-e2e.ps1                                    # lo mismo en macOS y Linux (PowerShell 7)
 powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo estándar de respuestas en los seis servicios
 ```
 

@@ -281,7 +281,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | Capa | Cómo se ejecuta |
 |---|---|
 | Unitarias y de integración del gateway | `dotnet test` desde `ms-api-gateway/` |
-| Punta a punta (sistema levantado) | `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1` |
+| Punta a punta (sistema levantado) | `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1` (Windows) o `pwsh -File pruebas/flujo-e2e.ps1` (macOS y Linux) |
 | Sonda cruzada del estándar de respuestas | `powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1` |
 | Colección Postman | `pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` con `NUR-TRICENTER-Local.postman_environment.json` |
 

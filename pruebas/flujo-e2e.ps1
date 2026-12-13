@@ -6,7 +6,8 @@
 # nurtricenter.events -> cola del consumidor -> inbox).
 #
 # Uso (con el sistema levantado por scripts/levantar.ps1):
-#   powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1
+#   Windows (PowerShell 5.1 o 7): powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1
+#   macOS o Linux (PowerShell 7): pwsh -File pruebas/flujo-e2e.ps1
 param(
     [string]$Gateway = "http://localhost:5000",
     [int]$TimeoutSegundos = 90
@@ -14,6 +15,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $script:fallos = 0
+
+# Un solo script para 5.1 (solo Windows) y 7 (cualquier SO). $IsWindows no existe en 5.1.
+$esPowerShell7 = $PSVersionTable.PSVersion.Major -ge 7
+$esWindows = (-not $esPowerShell7) -or $IsWindows
 
 function Escribir-Paso($texto) { Write-Host ""; Write-Host "== $texto" -ForegroundColor Cyan }
 function Ok($texto) { Write-Host "   [OK] $texto" -ForegroundColor Green }
@@ -24,6 +29,8 @@ function Invocar([string]$Metodo, [string]$Ruta, [string]$Token, $Cuerpo, [strin
     $headers = @{} + $Cabeceras
     if ($Token) { $headers["Authorization"] = "Bearer $Token" }
     $parametros = @{ Method = $Metodo; Uri = "$Base$Ruta"; Headers = $headers; UseBasicParsing = $true }
+    # En 7, un 4xx/5xx lanza HttpResponseException (no WebException): se pide que no lance.
+    if ($esPowerShell7) { $parametros["SkipHttpErrorCheck"] = $true }
     if ($null -ne $Cuerpo) {
         $parametros["ContentType"] = "application/json; charset=utf-8"
         $parametros["Body"] = [System.Text.Encoding]::UTF8.GetBytes(($Cuerpo | ConvertTo-Json -Depth 10))
@@ -97,7 +104,9 @@ if ($r.Status -eq 403) { Ok "Rol paciente creando catálogo -> 403" } else { Fal
 # La matriz de roles del Gateway corta antes de llegar al servicio, con {codigo, mensaje} (D2).
 $r = Invocar GET "/contratos/api/contratos" $cocina $null
 $codigoError = $null
+# En 5.1 el 4xx llega por la rama WebException (cuerpo string); en 7, ya convertido a objeto.
 if ($r.Body -is [string]) { try { $codigoError = ($r.Body | ConvertFrom-Json).codigo } catch { } }
+elseif ($r.Body) { $codigoError = $r.Body.codigo }
 if ($r.Status -eq 403 -and $codigoError -eq "ACCESO_DENEGADO") { Ok "Rol cocina en /contratos/api/contratos -> 403 ACCESO_DENEGADO (matriz del Gateway)" }
 else { Falla "Rol cocina en /contratos/api/contratos devolvió $($r.Status) $($r.Body)" }
 
@@ -230,9 +239,12 @@ $paradaId = $ruta.paradas[0].paradaId
 Ok "Ruta $rutaId en camino (parada $paradaId); evento ruta.optimizada publicado"
 
 # Constancia: PNG de 1x1 (la evidencia es obligatoria, RN-16).
-$png = Join-Path $env:TEMP "constancia-e2e.png"
+$png = Join-Path ([IO.Path]::GetTempPath()) "constancia-e2e.png"
 [IO.File]::WriteAllBytes($png, [Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
-$codigo = & curl.exe -s -o NUL -w "%{http_code}" -X POST "$Gateway/logistica/api/rutas/$rutaId/paradas/$paradaId/confirmar" `
+# En Windows, `curl` es un alias de Invoke-WebRequest en 5.1: se llama a curl.exe.
+$curl = if ($esWindows) { "curl.exe" } else { "curl" }
+$nulo = if ($esWindows) { "NUL" } else { "/dev/null" }
+$codigo = & $curl -s -o $nulo -w "%{http_code}" -X POST "$Gateway/logistica/api/rutas/$rutaId/paradas/$paradaId/confirmar" `
     -H "Authorization: Bearer $repartidor" -F "Tipo=FOTO" -F "ReceptorNombre=Ana Pérez" -F "Archivo=@$png;type=image/png"
 if ($codigo -eq "200") { Ok "Entrega confirmada con constancia" } else { Falla "Confirmar entrega devolvió $codigo" }
 
@@ -305,12 +317,13 @@ foreach ($caso in @(
 
 # ----------------------------------------------------------------------------------------
 Escribir-Paso "10. Correlación (H3): X-Correlation-Id de punta a punta"
+# En 7 el valor de una cabecera es string[]; en 5.1, string. @(...)[0] sirve para ambos.
 $correlacion = "e2e-" + [guid]::NewGuid().ToString("N").Substring(0, 12)
 $r = Invocar GET "/catering/calendarios/paciente/$pacienteId" $admin $null $Gateway @{ "X-Correlation-Id" = $correlacion }
-if ($r.Headers -and $r.Headers["X-Correlation-Id"] -eq $correlacion) { Ok "El gateway y ms-catering devuelven el mismo X-Correlation-Id" }
+if (@($r.Headers["X-Correlation-Id"])[0] -eq $correlacion) { Ok "El gateway y ms-catering devuelven el mismo X-Correlation-Id" }
 else { Falla "La respuesta no trae X-Correlation-Id = $correlacion" }
 $r = Invocar GET "/catering/calendarios" $null $null $Gateway @{ "X-Correlation-Id" = "con espacios" }
-if ($r.Status -eq 401 -and $r.Headers -and $r.Headers["X-Correlation-Id"] -match '^[A-Za-z0-9._-]{1,64}$') { Ok "Un id inválido se reemplaza, también en un 401" }
+if ($r.Status -eq 401 -and @($r.Headers["X-Correlation-Id"])[0] -match '^[A-Za-z0-9._-]{1,64}$') { Ok "Un id inválido se reemplaza, también en un 401" }
 else { Falla "Un id inválido no se reemplazó (status $($r.Status))" }
 
 # ----------------------------------------------------------------------------------------

@@ -150,7 +150,8 @@ Para levantar solo la infraestructura (Consul, RabbitMQ y Gateway): `docker comp
 ## Pruebas
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1
+powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1   # Windows
+pwsh -File pruebas/flujo-e2e.ps1                                # macOS y Linux (PowerShell 7)
 ```
 
 El script recorre por el Gateway el flujo completo:

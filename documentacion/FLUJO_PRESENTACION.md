@@ -25,7 +25,7 @@ docker ps --format "table {{.Names}}\t{{.Status}}"
 
 - [ ] Los 17 contenedores en `Up` (`catering_migrate` termina en `Exited (0)`, que es lo esperado).
 - [ ] Consul (http://localhost:8500/ui) muestra 7 servicios en verde.
-- [ ] Corrida de ensayo: `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1`. Debe terminar en «todas las verificaciones pasaron».
+- [ ] Corrida de ensayo: `powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1` (en macOS o Linux, `pwsh -File pruebas/flujo-e2e.ps1`). Debe terminar en «todas las verificaciones pasaron».
 - [ ] **Esperar 1 minuto antes de la demo real**: el login tiene rate limiting (10 intentos por minuto) y el ensayo los consume.
 - [ ] Pestañas abiertas: Consul UI, RabbitMQ (http://localhost:15672, guest/guest), [`docs/DESIGN.md`](../docs/DESIGN.md) del gateway.
 
@@ -89,7 +89,8 @@ curl.exe -s -o NUL -w "%{http_code}`n" http://localhost:5144/api/pacientes
 ## 5. Demo: flujo de negocio por eventos (5 min)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1
+powershell -ExecutionPolicy Bypass -File pruebas/flujo-e2e.ps1   # Windows
+pwsh -File pruebas/flujo-e2e.ps1                                # macOS y Linux (PowerShell 7)
 ```
 
 El script recorre el flujo completo **solo por el Gateway** y, en cada paso, espera a que el evento llegue por RabbitMQ al servicio que debe reaccionar. Mientras corre, cada integrante explica el paso de su servicio:
