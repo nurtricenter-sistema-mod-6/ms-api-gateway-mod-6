@@ -154,9 +154,11 @@ app.UseStatusCodePages(async contexto =>
 });
 
 app.UseCors();
+// Antes de la autenticación (R-11): una ráfaga sin token también cuenta para el límite.
+// La política de cada endpoint ya está resuelta: WebApplication inserta UseRouting al inicio.
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseRateLimiter();
 
 // Endpoint informativo de la demo: el Gateway está arriba y cómo reparte las rutas.
 app.MapGet("/", (IReadOnlyList<ServicioDestino> destinos) => Results.Ok(new

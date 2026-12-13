@@ -189,6 +189,23 @@ public sealed class ErroresTests : IClassFixture<FabricaGateway>
         Assert.Equal("DEMASIADAS_SOLICITUDES", (await CuerpoDeError.LeerAsync(respuesta))?.Codigo);
     }
 
+    // R-11: el límite general frena también una ráfaga sin token (antes respondía 401 siempre).
+    [Fact]
+    public async Task Superar_el_limite_general_sin_token_responde_429_DEMASIADAS_SOLICITUDES()
+    {
+        // Arrange
+        await using var fabrica = new FabricaGateway().ConAjuste("LimitesDeTasa:General:Permitidas", "1");
+        var cliente = fabrica.CreateClient();
+        await cliente.GetAsync("/contratos/api/contratos");
+
+        // Act
+        var respuesta = await cliente.GetAsync("/contratos/api/contratos");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.TooManyRequests, respuesta.StatusCode);
+        Assert.Equal("DEMASIADAS_SOLICITUDES", (await CuerpoDeError.LeerAsync(respuesta))?.Codigo);
+    }
+
     [Fact]
     public async Task Un_fallo_interno_responde_500_ERROR_INTERNO_con_mensaje_fijo()
     {
