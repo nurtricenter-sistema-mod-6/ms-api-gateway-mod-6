@@ -40,7 +40,7 @@ Abreviaturas: A = admin, N = nutricionista, P = paciente, C = cocina, R = repart
 | Prefijo | Método | Ruta (sin prefijo) | Roles |
 |---|---|---|---|
 | `/pacientes` | GET, POST | `/api/pacientes` | A, N |
-| `/pacientes` | GET | `/api/pacientes/{id}`, `/api/pacientes/{id}/evolucion` | A, N, P |
+| `/pacientes` | GET | `/api/pacientes/{id}`, `/api/pacientes/{id}/evolucion`, `/api/pacientes/{id}/entregas` | A, N, P |
 | `/pacientes` | POST | `/api/pacientes/{id}/consulta-inicial`, `/api/pacientes/{id}/evaluaciones` | A, N |
 | `/pacientes` | POST | `/api/pacientes/{id}/asignar-nutricionista`, `/api/pacientes/{id}/desactivar` | A |
 | `/pacientes` | GET | `/api/integracion/eventos-recibidos` | A |

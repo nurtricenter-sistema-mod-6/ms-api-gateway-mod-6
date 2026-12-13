@@ -4,6 +4,7 @@
     { "Ruta": "/pacientes/api/pacientes", "Metodos": [ "GET", "POST" ], "Roles": [ "admin", "nutricionista" ] },
     { "Ruta": "/pacientes/api/pacientes/{id}", "Metodos": [ "GET" ], "Roles": [ "admin", "nutricionista", "paciente" ] },
     { "Ruta": "/pacientes/api/pacientes/{id}/evolucion", "Metodos": [ "GET" ], "Roles": [ "admin", "nutricionista", "paciente" ] },
+    { "Ruta": "/pacientes/api/pacientes/{id}/entregas", "Metodos": [ "GET" ], "Roles": [ "admin", "nutricionista", "paciente" ] },
     { "Ruta": "/pacientes/api/pacientes/{id}/consulta-inicial", "Metodos": [ "POST" ], "Roles": [ "admin", "nutricionista" ] },
     { "Ruta": "/pacientes/api/pacientes/{id}/evaluaciones", "Metodos": [ "POST" ], "Roles": [ "admin", "nutricionista" ] },
     { "Ruta": "/pacientes/api/pacientes/{id}/asignar-nutricionista", "Metodos": [ "POST" ], "Roles": [ "admin" ] },

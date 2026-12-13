@@ -1229,7 +1229,7 @@
           "description": "El nutricionista crea el plan de 15 días. Contratos guarda inicio y duración (vigencia del catering) y Catering recuerda el plan vigente.",
           "item": [
             {
-              "name": "4.1 Crear plan nutricional de 15 días (nutricionista) → 200",
+              "name": "4.1 ⏳ Crear plan nutricional de 15 días cuando llegó el ASESORAMIENTO (nutricionista) → 200",
               "request": {
                 "method": "POST",
                 "header": [
@@ -1254,7 +1254,8 @@
                 },
                 "auth": {
                   "type": "noauth"
-                }
+                },
+                "description": "I-P8 (R-4): el plan es el producto del ASESORAMIENTO contratado en 3.2. Mientras `servicio.contratado` no llegó a ms-plan-nutricional responde 400 `ASESORAMIENTO_NO_HABILITADO`; se reintenta hasta 60 s."
               },
               "event": [
                 {
@@ -1262,16 +1263,52 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "function idDe(res) {",
-                      "    const cuerpo = res.json();",
-                      "    return typeof cuerpo === 'string' ? cuerpo : (cuerpo.id || cuerpo.rutaId || cuerpo.repartidorId);",
+                      "// El evento viaja de forma asíncrona (Outbox -> RabbitMQ -> cola -> inbox): se reintenta",
+                      "// la misma petición cada 2 s hasta que el servicio consumidor reaccionó (máx. 60 s).",
+                      "const MAX_INTENTOS = 30;",
+                      "const ESPERA_MS = 2000;",
+                      "function cuerpoDe(res) { try { return res.json(); } catch (e) { return null; } }",
+                      "function cumple(res) {",
+                      "    const codigo = res.code;",
+                      "    const cuerpo = cuerpoDe(res);",
+                      "    try { return codigo === 200 && cuerpo.estado === 'ACTIVO'; } catch (e) { return false; }",
                       "}",
-                      "pm.test('Responde 200', function () {",
-                      "    pm.response.to.have.status(200);",
-                      "});",
-                      "pm.collectionVariables.set('plan_id', idDe(pm.response));",
-                      "console.log('plan_id =', pm.collectionVariables.get('plan_id'));",
-                      "pm.test('El plan nace ACTIVO', function () { pm.expect(pm.response.json().estado).to.eql('ACTIVO'); });"
+                      "const peticion = {",
+                      "    url: pm.variables.replaceIn(pm.request.url.toString()),",
+                      "    method: pm.request.method,",
+                      "    header: [",
+                      "        { key: 'Authorization', value: 'Bearer ' + pm.collectionVariables.get('token_nutricionista') },",
+                      "        { key: 'Content-Type', value: 'application/json' }",
+                      "    ]",
+                      "};",
+                      "if (pm.request.body && pm.request.body.raw) {",
+                      "    peticion.body = { mode: 'raw', raw: pm.variables.replaceIn(pm.request.body.raw) };",
+                      "}",
+                      "function terminar(res, intentos) {",
+                      "    const listo = !!res && cumple(res);",
+                      "    pm.test('ms-plan-nutricional recibió servicio.contratado (ASESORAMIENTO) y creó el plan ACTIVO' + (intentos ? ' (tras ' + intentos + ' reintento/s)' : ''), function () {",
+                      "        pm.expect(listo, 'El evento no llegó a tiempo. Última respuesta: ' + (res ? res.code + ' ' + res.text() : 'sin respuesta')).to.be.true;",
+                      "    });",
+                      "    if (listo) {",
+                      "        const cuerpo = cuerpoDe(res);",
+                      "        pm.collectionVariables.set('plan_id', cuerpo.id); console.log('plan_id =', cuerpo.id);",
+                      "    }",
+                      "}",
+                      "function reintentar(intento) {",
+                      "    setTimeout(function () {",
+                      "        pm.sendRequest(peticion, function (err, res) {",
+                      "            if (!err && cumple(res)) { return terminar(res, intento); }",
+                      "            if (intento >= MAX_INTENTOS) { return terminar(err ? null : res, intento); }",
+                      "            reintentar(intento + 1);",
+                      "        });",
+                      "    }, ESPERA_MS);",
+                      "}",
+                      "if (cumple(pm.response)) {",
+                      "    terminar(pm.response, 0);",
+                      "} else {",
+                      "    console.log('Todavía no llegó el evento (' + pm.response.code + '); reintentando cada 2 s...');",
+                      "    reintentar(1);",
+                      "}"
                     ]
                   }
                 }
@@ -2163,6 +2200,79 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "7.8 ⏳ El historial de entregas del paciente muestra la entrega (ENTREGADA)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token_admin}}"
+                  }
+                ],
+                "url": "{{gateway}}/pacientes/api/pacientes/{{paciente_id}}/entregas",
+                "auth": {
+                  "type": "noauth"
+                },
+                "description": "R-4: `entrega.confirmada` alimenta el read model `HistorialEntregas` de ms-pacientes (una fila por parada, con su constancia)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// El evento viaja de forma asíncrona (Outbox -> RabbitMQ -> cola -> inbox): se reintenta",
+                      "// la misma petición cada 2 s hasta que el servicio consumidor reaccionó (máx. 60 s).",
+                      "const MAX_INTENTOS = 30;",
+                      "const ESPERA_MS = 2000;",
+                      "function cuerpoDe(res) { try { return res.json(); } catch (e) { return null; } }",
+                      "function cumple(res) {",
+                      "    const codigo = res.code;",
+                      "    const cuerpo = cuerpoDe(res);",
+                      "    try { return codigo === 200 && cuerpo.entregas.some(e => e.paqueteId === pm.collectionVariables.get('paquete_id') && e.resultado === 'ENTREGADA' && e.constancia); } catch (e) { return false; }",
+                      "}",
+                      "const peticion = {",
+                      "    url: pm.variables.replaceIn(pm.request.url.toString()),",
+                      "    method: pm.request.method,",
+                      "    header: [",
+                      "        { key: 'Authorization', value: 'Bearer ' + pm.collectionVariables.get('token_admin') },",
+                      "        { key: 'Content-Type', value: 'application/json' }",
+                      "    ]",
+                      "};",
+                      "if (pm.request.body && pm.request.body.raw) {",
+                      "    peticion.body = { mode: 'raw', raw: pm.variables.replaceIn(pm.request.body.raw) };",
+                      "}",
+                      "function terminar(res, intentos) {",
+                      "    const listo = !!res && cumple(res);",
+                      "    pm.test('ms-pacientes registró la entrega con su constancia en el historial' + (intentos ? ' (tras ' + intentos + ' reintento/s)' : ''), function () {",
+                      "        pm.expect(listo, 'El evento no llegó a tiempo. Última respuesta: ' + (res ? res.code + ' ' + res.text() : 'sin respuesta')).to.be.true;",
+                      "    });",
+                      "    if (listo) {",
+                      "        const cuerpo = cuerpoDe(res);",
+                      "        ",
+                      "    }",
+                      "}",
+                      "function reintentar(intento) {",
+                      "    setTimeout(function () {",
+                      "        pm.sendRequest(peticion, function (err, res) {",
+                      "            if (!err && cumple(res)) { return terminar(res, intento); }",
+                      "            if (intento >= MAX_INTENTOS) { return terminar(err ? null : res, intento); }",
+                      "            reintentar(intento + 1);",
+                      "        });",
+                      "    }, ESPERA_MS);",
+                      "}",
+                      "if (cumple(pm.response)) {",
+                      "    terminar(pm.response, 0);",
+                      "} else {",
+                      "    console.log('Todavía no llegó el evento (' + pm.response.code + '); reintentando cada 2 s...');",
+                      "    reintentar(1);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
@@ -2298,6 +2408,50 @@
                       "    console.log('Todavía no llegó el evento (' + pm.response.code + '); reintentando cada 2 s...');",
                       "    reintentar(1);",
                       "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "8.2c Plan para un paciente sin ASESORAMIENTO → 400 ASESORAMIENTO_NO_HABILITADO",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token_nutricionista}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{gateway}}/plan-nutricional/planes",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pacienteId\": \"{{paciente_sin_catering_id}}\",\n  \"fechaInicio\": \"{{hoy}}\",\n  \"duracionDias\": 15,\n  \"necesidad\": {\n    \"calorias\": 2000,\n    \"proteinas\": 120,\n    \"grasas\": 60,\n    \"carbohidratos\": 250\n  },\n  \"recomendacionTexto\": \"Plan de la defensa final\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "description": "I-P8 (R-4): Luis Rojas solo contrató EVALUACION; ms-plan-nutricional no tiene su asesoramiento en la réplica."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Responde 400 ASESORAMIENTO_NO_HABILITADO (I-P8)', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "    pm.expect(pm.response.json().codigo).to.eql('ASESORAMIENTO_NO_HABILITADO');",
+                      "});"
                     ]
                   }
                 }
@@ -2521,6 +2675,67 @@
                   "        pm.collectionVariables.set('token_paciente', datos.accessToken);",
                   "        pm.collectionVariables.set('token_paciente_expira', String(Date.parse(datos.expiraEn)));",
                   "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "El paciente ve sus entregas (S4) → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_paciente}}"
+              }
+            ],
+            "url": "{{gateway}}/pacientes/api/pacientes/{{paciente_id}}/entregas",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "R-4: historial de entregas del catering con su constancia o incidencia; con rol paciente solo el propio (claim paciente_id)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200 con la entrega del flujo', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().entregas.some(e => e.paqueteId === pm.collectionVariables.get('paquete_id'))).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "El paciente no ve las entregas de otro paciente → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_paciente}}"
+              }
+            ],
+            "url": "{{gateway}}/pacientes/api/pacientes/{{paciente_sin_catering_id}}/entregas",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 403 ACCESO_DENEGADO', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().codigo).to.eql('ACCESO_DENEGADO');",
                   "});"
                 ]
               }

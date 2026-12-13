@@ -153,13 +153,21 @@ Esperar-Hasta "ms-contratos recibió paciente.registrado (contrata ASESORAMIENTO
 
 # ----------------------------------------------------------------------------------------
 Escribir-Paso "4. plan_nutricional.creado: ms-plan-nutricional -> ms-contratos / ms-catering"
-$r = Invocar POST "/plan-nutricional/planes" $nutri @{
-    pacienteId = $pacienteId; fechaInicio = $hoy; duracionDias = 15
-    necesidad = @{ calorias = 2000; proteinas = 120; grasas = 60; carbohidratos = 250 }
-    recomendacionTexto = "Plan de prueba E2E"
+function Cuerpo-Plan($paciente) {
+    @{
+        pacienteId = $paciente; fechaInicio = $hoy; duracionDias = 15
+        necesidad = @{ calorias = 2000; proteinas = 120; grasas = 60; carbohidratos = 250 }
+        recomendacionTexto = "Plan de prueba E2E"
+    }
 }
-if ($r.Status -ne 200) { throw "Crear plan devolvió $($r.Status): $($r.Body)" }
-$planId = $r.Body.id
+# I-P8 (R-4): el plan es el producto del ASESORAMIENTO; prospera cuando ms-plan-nutricional
+# recibió servicio.contratado. Mientras tanto responde 400 ASESORAMIENTO_NO_HABILITADO.
+$plan = Esperar-Hasta "ms-plan-nutricional recibió servicio.contratado (ASESORAMIENTO) y creó el plan" {
+    $c = Invocar POST "/plan-nutricional/planes" $nutri (Cuerpo-Plan $pacienteId)
+    if ($c.Status -eq 200) { $c.Body }
+}
+if (-not $plan) { throw "No se pudo crear el plan nutricional" }
+$planId = $plan.id
 Ok "Plan creado: $planId"
 
 # ----------------------------------------------------------------------------------------
@@ -249,6 +257,12 @@ $codigo = & $curl -s -o $nulo -w "%{http_code}" -X POST "$Gateway/logistica/api/
     -H "Authorization: Bearer $repartidor" -F "Tipo=FOTO" -F "ReceptorNombre=Ana Pérez" -F "Archivo=@$png;type=image/png"
 if ($codigo -eq "200") { Ok "Entrega confirmada con constancia" } else { Falla "Confirmar entrega devolvió $codigo" }
 
+# R-4: la entrega queda en el historial del paciente (read model de ms-pacientes).
+Esperar-Hasta "ms-pacientes registró la entrega en el historial del paciente (ENTREGADA)" {
+    $c = Invocar GET "/pacientes/api/pacientes/$pacienteId/entregas" $admin $null
+    $c.Status -eq 200 -and (@($c.Body.entregas) | Where-Object { $_.paqueteId -eq $paqueteId -and $_.resultado -eq "ENTREGADA" })
+} | Out-Null
+
 $entregaConfirmada = Esperar-Hasta "ms-pacientes recibió entrega.confirmada (inbox EventosProcesados)" {
     $c = Invocar GET "/pacientes/api/integracion/eventos-recibidos?cantidad=50" $admin $null
     if ($c.Status -eq 200) { @($c.Body) | Where-Object { $_.routingKey -eq "entrega.confirmada" -and $_.payload.paqueteId -eq $paqueteId } | Select-Object -First 1 }
@@ -273,6 +287,9 @@ $pacienteSinCatering = Id $r.Body
 Esperar-Hasta "ms-contratos conoce al segundo paciente" {
     (Invocar POST "/contratos/api/contratos" $admin @{ pacienteId = $pacienteSinCatering; tipoServicio = "EVALUACION"; fechaInicio = $hoy }).Status -eq 200
 } | Out-Null
+# I-P8 (R-4): sin ASESORAMIENTO contratado no hay plan nutricional.
+$r = Invocar POST "/plan-nutricional/planes" $nutri (Cuerpo-Plan $pacienteSinCatering)
+if ($r.Status -eq 400 -and $r.Body.codigo -eq "ASESORAMIENTO_NO_HABILITADO") { Ok "Plan sin asesoramiento contratado -> 400 ASESORAMIENTO_NO_HABILITADO" } else { Falla "Plan sin asesoramiento devolvió $($r.Status): $($r.Body)" }
 # La evaluación exige antes la consulta inicial (409 CONSULTA_INICIAL_REQUERIDA).
 $r = Invocar POST "/pacientes/api/pacientes/$pacienteSinCatering/consulta-inicial" $nutri @{
     fecha = $hoy; peso = 72; altura = 1.75; habitosAlimenticios = "Come fuera de casa"; antecedentesClinicos = "Ninguno"; necesidadesEspecificas = "Bajar de peso"
@@ -307,6 +324,7 @@ if ($r.Status -eq 403) { Ok "El paciente listando pacientes -> 403 (matriz del G
 
 # La misma pertenencia en cada servicio que el paciente puede leer (S4).
 foreach ($caso in @(
+        @{ Nombre = "sus entregas (ms-pacientes)"; Propia = "/pacientes/api/pacientes/$pacienteId/entregas"; Ajena = "/pacientes/api/pacientes/$pacienteSinCatering/entregas" },
         @{ Nombre = "sus facturas (ms-contratos)"; Propia = "/contratos/api/pacientes/$pacienteId/facturas"; Ajena = "/contratos/api/pacientes/$pacienteSinCatering/facturas" },
         @{ Nombre = "su calendario (ms-catering)"; Propia = "/catering/calendarios/paciente/$pacienteId"; Ajena = "/catering/calendarios/paciente/$pacienteSinCatering" },
         @{ Nombre = "sus planes (ms-plan-nutricional)"; Propia = "/plan-nutricional/planes/paciente/$pacienteId"; Ajena = "/plan-nutricional/planes/paciente/$pacienteSinCatering" })) {
