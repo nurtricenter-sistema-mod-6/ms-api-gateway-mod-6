@@ -113,7 +113,7 @@ No aplica: no hay agregados. Las reglas de arranque y de seguridad del gateway s
 | Código | Regla | Dónde se aplica |
 |---|---|---|
 | S2 | El JWT se valida siempre (issuer, audience, expiración y firma; tolerancia de 30 s) | `MsApiGateway/Program.cs` (`AddJwtBearer`) |
-| S6 | `Jwt:Secret` y la contraseña de cada usuario demo son obligatorios y no tienen valor por defecto: sin ellos el gateway no arranca (R-8) | `MsApiGateway/Program.cs`, `MsApiGateway/Seguridad/ClavesDeUsuarios.cs` |
+| S6 | `Jwt:Secret`, `RabbitMq:UserName`/`Password` y la contraseña de cada usuario demo son obligatorios y no tienen valor por defecto: sin ellos el gateway no arranca (R-8) | `MsApiGateway/Program.cs`, `MsApiGateway/Seguridad/ClavesDeUsuarios.cs` |
 | S3 | Cada fila de la matriz declara métodos, roles conocidos y un prefijo de servicio existente; si no, no arranca | `MsApiGateway/Enrutamiento/ConstructorDeRutas.cs` (`Validar`, `ServicioDe`) |
 | S8 | Un token con más de un claim `rol` se responde 403, aunque uno sea `admin` | `MsApiGateway/Program.cs` (`RequireAssertion`) |
 | S4 | `paciente_id` solo se emite para el rol `paciente` con un vínculo no vacío | `MsApiGateway/Seguridad/EmisorDeTokens.cs` |
@@ -271,7 +271,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | `ErroresTests.cs` | 401, 403, 404, 400, 429, 500, 502/503, pase de errores del servicio sin tocar |
 | `VinculoPacienteTests.cs` | Claim `paciente_id`, 200/400/409 del vínculo, solo el admin vincula |
 | `VinculoRepartidorTests.cs` | Claim `repartidor_id`, 200/400/409 del vínculo, solo el admin vincula |
-| `SecretosTests.cs` | S6 (R-8): sin `Jwt:Secret` o sin la contraseña de un usuario demo no arranca; las claves del código anterior ya no entran. Los secretos de prueba viven en `Infraestructura/SecretosDePrueba.cs` |
+| `SecretosTests.cs` | S6 (R-8): sin `Jwt:Secret`, sin las credenciales de RabbitMQ o sin la contraseña de un usuario demo no arranca; las claves del código anterior ya no entran. Los secretos de prueba viven en `Infraestructura/SecretosDePrueba.cs` |
 | `SaludTests.cs` | `/health` 200 y 503 por Consul o broker caídos, componentes sin descripciones, comprobaciones reales |
 | `CatalogoDeErroresTests.cs` | Códigos y mensajes de `PorStatus`; 415 en el login |
 
@@ -291,7 +291,7 @@ Proyecto `MsApiGateway.Tests` (xUnit, `WebApplicationFactory` con `FabricaGatewa
 | S1 entrada única / enrutamiento por prefijo | `Enrutamiento/ConstructorDeRutas.cs`, `Program.cs` | `MatrizDeRolesTests.El_proxy_quita_el_prefijo_del_servicio` |
 | S8 autenticación por defecto | `Program.cs` (`FallbackPolicy`, `AllowAnonymous`) | `AutenticacionPorDefectoTests` |
 | S2 / S6 JWT común | `Program.cs`, `Seguridad/JwtOptions.cs` | `ErroresTests.Sin_token_responde_401_NO_AUTENTICADO` |
-| S6 sin secretos por defecto (R-8) | `Program.cs`, `Seguridad/ClavesDeUsuarios.cs` | `SecretosTests` (5: sin `Jwt:Secret` o sin una clave demo no arranca; la clave configurada entra y las del código anterior no) |
+| S6 sin secretos por defecto (R-8) | `Program.cs`, `Seguridad/ClavesDeUsuarios.cs` | `SecretosTests` (sin `Jwt:Secret`, sin `RabbitMq:UserName`/`Password` o sin una clave demo no arranca; la clave configurada entra y las del código anterior no) |
 | S4 claim `paciente_id` | `Seguridad/EmisorDeTokens.cs` | `VinculoPacienteTests.El_admin_vincula_al_paciente_y_el_login_emite_paciente_id` |
 | S4 claim `repartidor_id` | `Seguridad/EmisorDeTokens.cs` | `VinculoRepartidorTests.El_admin_vincula_al_repartidor_y_el_login_emite_repartidor_id` |
 | S3 matriz de roles | `matriz-roles.json`, `ConstructorDeRutas.cs` | `MatrizDeRolesTests.Cada_fila_sin_token_responde_401`, `Cada_fila_con_un_rol_ajeno_responde_403` |
@@ -315,12 +315,12 @@ genera con valores aleatorios para los 7 repositorios). Los secretos no tienen v
 | `JWT_SECRET` | — (obligatoria, ≥ 32 bytes) | `Jwt__Secret` |
 | `JWT_ISSUER` | `nurtricenter-gateway` | `Jwt__Issuer` |
 | `JWT_AUDIENCE` | `nurtricenter-api` | `Jwt__Audience` |
-| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | — (obligatorias) | Usuario que crea RabbitMQ; broker y health check |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | — (obligatorias) | Usuario que crea RabbitMQ; `RabbitMq__UserName`/`RabbitMq__Password` del health check. Sin ellas el gateway no arranca |
 | `CLAVE_ADMIN`, `CLAVE_NUTRICIONISTA`, `CLAVE_PACIENTE`, `CLAVE_COCINA`, `CLAVE_REPARTIDOR` | — (obligatorias) | `Seguridad__Usuarios__<usuario>__Password` |
 | `PACIENTE_DEMO_ID` | vacío | Vínculo inicial del usuario `paciente` |
 | `LIMITE_LOGIN_POR_MINUTO` | `60` | `LimitesDeTasa__Login__Permitidas` (P2; con `10`, el valor del código, se demuestra el 429) |
 
-Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://localhost:8500`), `ServiceDiscovery:IntervaloSegundos` (10, espera antes de reintentar si Consul no responde), `ServiceDiscovery:ChequeoPasivo:{VentanaSegundos,MinimoDeSolicitudes,TasaDeFallos,ReactivacionSegundos}` (30, 3, 0.5, 30; R-12), `ServiceDiscovery:Registro:{Habilitado,Nombre,Host,Puerto}` (deshabilitado por defecto; el compose lo activa), `ServiceDiscovery:ReRegistroSegundos` (10; R-1), `RabbitMq:*`, `LimitesDeTasa:*`.
+Otras claves de `appsettings.json`: `ServiceDiscovery:ConsulAddress` (`http://localhost:8500`), `ServiceDiscovery:IntervaloSegundos` (10, espera antes de reintentar si Consul no responde), `ServiceDiscovery:ChequeoPasivo:{VentanaSegundos,MinimoDeSolicitudes,TasaDeFallos,ReactivacionSegundos}` (30, 3, 0.5, 30; R-12), `ServiceDiscovery:Registro:{Habilitado,Nombre,Host,Puerto}` (deshabilitado por defecto; el compose lo activa), `ServiceDiscovery:ReRegistroSegundos` (no está en el archivo: 10 por defecto en `RegistroGatewayEnConsul`; R-1), `Jwt:ExpiracionMinutos` (60), `RabbitMq:*`, `LimitesDeTasa:*`. El compose fija además `ASPNETCORE_ENVIRONMENT=Production`, `ServiceDiscovery__ConsulAddress=http://consul:8500`, `ServiceDiscovery__Registro__Habilitado=true` y `RabbitMq__HostName=rabbitmq`. Para `dotnet run`, `appsettings.Development.json` trae un `Jwt:Secret`, `RabbitMq:UserName`/`Password` (`guest`) y claves demo de solo desarrollo; la imagen no lo incluye (`.dockerignore`).
 
 **Docker Compose**
 

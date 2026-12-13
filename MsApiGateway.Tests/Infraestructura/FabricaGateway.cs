@@ -23,6 +23,8 @@ public sealed class FabricaGateway : WebApplicationFactory<Program>
         ["LimitesDeTasa:General:Permitidas"] = "100000",
         ["LimitesDeTasa:Login:Permitidas"] = "100000",
         ["Jwt:Secret"] = SecretosDePrueba.Jwt,
+        ["RabbitMq:UserName"] = SecretosDePrueba.RabbitMqUsuario,
+        ["RabbitMq:Password"] = SecretosDePrueba.RabbitMqPassword,
     };
 
     public FabricaGateway()

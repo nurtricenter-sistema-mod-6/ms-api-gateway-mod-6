@@ -99,6 +99,10 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 
 // --- Salud (H2): Consul y RabbitMQ --------------------------------------------------------
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
+// S6: las credenciales del broker salen del .env (RabbitMq__UserName / RabbitMq__Password), sin valor por defecto.
+foreach (var clave in new[] { "RabbitMq:UserName", "RabbitMq:Password" })
+    if (string.IsNullOrWhiteSpace(builder.Configuration[clave]))
+        throw new InvalidOperationException($"Falta configurar {clave} (variable de entorno {clave.Replace(":", "__")}).");
 builder.Services.AddHealthChecks()
     .AddCheck<ConsulHealthCheck>("consul")
     .AddCheck<RabbitMqHealthCheck>("broker");

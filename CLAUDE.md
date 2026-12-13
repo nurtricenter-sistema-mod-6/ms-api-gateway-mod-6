@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File pruebas/sonda-cruzada.ps1  # mismo est�
 **Notas del gateway**
 - Rutas fijas `/<servicio>/**`: no se cambian por rutas automáticas desde Consul (decisión de alcance).
 - Para cambiar un permiso se cambia primero el servicio y después su fila de la matriz. `MatrizDeRolesTests` recorre todas las filas.
-- `JWT_SECRET`, `JWT_ISSUER` y `JWT_AUDIENCE` son los mismos en el gateway y en los seis servicios (S6). Ningún secreto tiene valor por defecto: `appsettings.json` no trae `Jwt:Secret` ni las claves demo (`Seguridad:Usuarios:<u>:Password`), y los tests los inyectan (`SecretosDePrueba`).
+- `JWT_SECRET`, `JWT_ISSUER` y `JWT_AUDIENCE` son los mismos en el gateway y en los seis servicios (S6). Ningún secreto tiene valor por defecto: `appsettings.json` no trae `Jwt:Secret` ni las claves demo (`Seguridad:Usuarios:<u>:Password`), y los tests los inyectan (`SecretosDePrueba`). Tampoco las credenciales del broker: `RabbitMq:UserName`/`Password` no están en `appsettings.json` ni en `RabbitMqOptions`, y sin ellas el gateway no arranca (`SecretosTests`); `guest`/`guest` solo en `appsettings.Development.json`.
 - `FallbackPolicy` autenticada: todo endpoint sin política exige token; los anónimos se declaran con `AllowAnonymous()`.
 - `/auth/login` lee el cuerpo a mano para responder 415 y 400 del catálogo sin pasar por la `FallbackPolicy`.
 - Los errores propios salen con el catálogo D2.1; lo que responde un servicio se reenvía tal cual.

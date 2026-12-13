@@ -7,6 +7,8 @@ namespace MsApiGateway.Tests.Infraestructura;
 public static class SecretosDePrueba
 {
     public const string Jwt = "secreto-de-pruebas-del-gateway-de-al-menos-32-bytes";
+    public const string RabbitMqUsuario = "usuario-prueba-broker";
+    public const string RabbitMqPassword = "clave-prueba-broker";
 
     public static readonly IReadOnlyDictionary<string, string> Claves = new Dictionary<string, string>
     {

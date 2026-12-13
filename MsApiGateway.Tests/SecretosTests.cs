@@ -5,7 +5,8 @@ using MsApiGateway.Tests.Infraestructura;
 namespace MsApiGateway.Tests;
 
 // S6 (R-8): el Gateway no trae secretos en el código ni en appsettings.json. Sin el secreto
-// del JWT o sin la contraseña de un usuario demo no arranca, y las claves de antes ya no entran.
+// del JWT, sin las credenciales del broker o sin la contraseña de un usuario demo no arranca,
+// y las claves de antes ya no entran.
 public sealed class SecretosTests
 {
     private static StringContent Login(string usuario, string password) =>
@@ -23,6 +24,22 @@ public sealed class SecretosTests
         // Assert
         Assert.NotNull(error);
         Assert.Contains("Jwt:Secret", error!.ToString());
+    }
+
+    [Theory]
+    [InlineData("RabbitMq:UserName")]
+    [InlineData("RabbitMq:Password")]
+    public async Task Sin_credenciales_de_RabbitMq_el_gateway_no_arranca(string ajuste)
+    {
+        // Arrange
+        await using var fabrica = new FabricaGateway().SinAjuste(ajuste);
+
+        // Act
+        var error = Record.Exception(() => fabrica.CreateClient());
+
+        // Assert
+        Assert.NotNull(error);
+        Assert.Contains(ajuste, error!.ToString());
     }
 
     [Fact]
